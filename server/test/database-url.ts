@@ -11,8 +11,10 @@ export function testDatabaseUrl(): string {
       "TEST_DATABASE_URL is not set; copy it from server/.env.example into server/.env",
     );
   }
-  if (url === process.env.DATABASE_URL) {
-    throw new Error("TEST_DATABASE_URL must point at a different database than DATABASE_URL");
+  if (url === process.env.DATABASE_URL || url === process.env.DATABASE_URL_UNPOOLED) {
+    throw new Error(
+      "TEST_DATABASE_URL must point at a different database than DATABASE_URL and DATABASE_URL_UNPOOLED",
+    );
   }
   return url;
 }

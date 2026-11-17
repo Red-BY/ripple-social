@@ -1,7 +1,8 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
 
-const url = process.env.DATABASE_URL;
+// Migrations need Neon's direct (non-pooled) connection; locally both are the same database.
+const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

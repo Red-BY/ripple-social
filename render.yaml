@@ -1,0 +1,32 @@
+# Render Blueprint: one free web service that serves both the API and the built React client.
+# Create it from the Render dashboard: New > Blueprint > pick this repo.
+services:
+  - type: web
+    name: ripple-social
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    # Seeding joins this chain once the seed script exists (#13).
+    buildCommand: >-
+      corepack enable &&
+      pnpm install --frozen-lockfile --prod=false &&
+      pnpm --filter client build &&
+      cd server &&
+      pnpm exec prisma generate &&
+      pnpm exec prisma migrate deploy
+    startCommand: cd server && pnpm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # Neon pooled connection string (host contains "-pooler"); used by the running app.
+      - key: DATABASE_URL
+        sync: false
+      # Neon direct connection string; used by prisma migrate deploy.
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true

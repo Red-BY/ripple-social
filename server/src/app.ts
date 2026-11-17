@@ -1,3 +1,4 @@
+import path from "node:path";
 import express, { type ErrorRequestHandler, type Express } from "express";
 import { createPassport } from "./auth/passport.js";
 import { requireUser } from "./auth/require-user.js";
@@ -8,9 +9,11 @@ import { prisma } from "./lib/prisma.js";
 export type AppOptions = {
   /** See AuthRouterOptions.rateLimitPerWindow. */
   authRateLimitPerWindow?: number;
+  /** The built client (client/dist). When set, Express serves it and answers non-API routes with its index.html. */
+  clientDistDir?: string;
 };
 
-export function createApp({ authRateLimitPerWindow = 20 }: AppOptions = {}): Express {
+export function createApp({ authRateLimitPerWindow = 20, clientDistDir }: AppOptions = {}): Express {
   const sessionSecret = process.env.SESSION_SECRET;
   if (!sessionSecret) {
     throw new Error("SESSION_SECRET is not set; copy it from server/.env.example into server/.env");
@@ -45,6 +48,13 @@ export function createApp({ authRateLimitPerWindow = 20 }: AppOptions = {}): Exp
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found." });
   });
+  if (clientDistDir) {
+    app.use(express.static(clientDistDir));
+    // Client-side routing: any other GET is a page the React app renders.
+    app.get("/{*path}", (_req, res) => {
+      res.sendFile(path.join(clientDistDir, "index.html"));
+    });
+  }
   app.use(handleUnexpectedError);
 
   return app;
