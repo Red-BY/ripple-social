@@ -1,0 +1,19 @@
+{
+  "name": "ripple-social",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm run --parallel --filter client --filter server dev",
+    "dev:client": "pnpm --filter client dev",
+    "dev:server": "pnpm --filter server dev",
+    "build": "pnpm --filter client build && pnpm --filter server build",
+    "test": "pnpm --filter server test && pnpm --filter client test",
+    "typecheck": "pnpm --filter server typecheck && pnpm --filter client typecheck",
+    "db:up": "bash scripts/db-up.sh",
+    "db:down": "bash scripts/db-down.sh",
+    "db:migrate": "pnpm --filter server migrate"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22"
+  }
+}
