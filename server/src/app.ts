@@ -1,9 +1,27 @@
-import express, { type Express } from "express";
+import express, { type ErrorRequestHandler, type Express } from "express";
+import { createPassport } from "./auth/passport.js";
+import { requireUser } from "./auth/require-user.js";
+import { createAuthRouter } from "./auth/routes.js";
+import { createSessionMiddleware } from "./auth/session.js";
 import { prisma } from "./lib/prisma.js";
 
-export function createApp(): Express {
-  const app = express();
+export type AppOptions = {
+  /** See AuthRouterOptions.rateLimitPerWindow. */
+  authRateLimitPerWindow?: number;
+};
 
+export function createApp({ authRateLimitPerWindow = 20 }: AppOptions = {}): Express {
+  const sessionSecret = process.env.SESSION_SECRET;
+  if (!sessionSecret) {
+    throw new Error("SESSION_SECRET is not set; copy it from server/.env.example into server/.env");
+  }
+  const isProduction = process.env.NODE_ENV === "production";
+
+  const app = express();
+  // Behind Render's proxy: needed for secure cookies and per-IP rate limiting.
+  if (isProduction) app.set("trust proxy", 1);
+
+  // Public on purpose, despite the sign-in gate: the host's health check calls it signed out.
   app.get("/api/health", async (_req, res) => {
     try {
       await prisma.$queryRaw`SELECT 1`;
@@ -14,5 +32,27 @@ export function createApp(): Express {
     }
   });
 
+  app.use(express.json());
+  app.use(createSessionMiddleware({ secret: sessionSecret, secure: isProduction }));
+
+  const passport = createPassport();
+  app.use(passport.session());
+
+  app.use("/api/auth", createAuthRouter(passport, { rateLimitPerWindow: authRateLimitPerWindow }));
+  // Every API route registered below this line requires a signed-in User.
+  app.use("/api", requireUser);
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not found." });
+  });
+  app.use(handleUnexpectedError);
+
   return app;
 }
+
+const handleUnexpectedError: ErrorRequestHandler = (error, _req, res, _next) => {
+  // Body-parser errors (malformed JSON) carry a 4xx status; anything else is our fault.
+  const status = typeof error?.status === "number" && error.status < 500 ? error.status : 500;
+  if (status === 500) console.error(error);
+  res.status(status).json({ error: status === 500 ? "Something went wrong." : "Bad request." });
+};

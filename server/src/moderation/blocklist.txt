@@ -1,0 +1,4 @@
+# Extra terms to reject on top of obscenity's English dataset.
+# One obscenity pattern per line (https://github.com/jo3-l/obscenity#patterns):
+# wrap a term in |pipes| to match it only as a whole word. Blank lines and # comments are ignored.
+|kys|

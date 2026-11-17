@@ -6,3 +6,28 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model User {
+  id            String   @id @default(uuid())
+  /// As the User typed it at registration; immutable.
+  username      String
+  /// Lowercased username; enforces case-insensitive uniqueness.
+  usernameLower String   @unique
+  /// Null for Guests, who have no password.
+  passwordHash  String?
+  isGuest       Boolean  @default(false)
+  displayName   String
+  bio           String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+/// Session store for connect-pg-simple; its column names are fixed by that library.
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}
