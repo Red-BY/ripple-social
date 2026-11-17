@@ -2,7 +2,7 @@
 
 A Twitter-style social website: Posts, Follow Requests, two Feeds, Likes, and Comments. Built for [The Odin Project's Odin-Book](https://www.theodinproject.com/lessons/node-path-nodejs-odin-book).
 
-**Live:** _not deployed yet_ (Render free tier; the first request after idling takes ~30 s to wake the service).
+**Live:** https://ripple-social-a360.onrender.com (Render free tier; the first request after idling takes ~30 s to wake the service).
 
 - Product scope: [`docs/PRD.md`](docs/PRD.md)
 - Domain language: [`GLOSSARY.md`](GLOSSARY.md)
