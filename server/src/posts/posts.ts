@@ -1,7 +1,10 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { type Comment, commentSelect, toComment } from "../comments/comments.js";
+import { UnreadableImageError } from "../images/compress.js";
+import type { ImageStorage } from "../images/image-storage.js";
+import { discardStoredFile, type StoredImage, storeImage } from "../images/images.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
-import { prisma } from "../lib/prisma.js";
+import { isRecordNotFound, prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
 
 // client/src/lib/posts.ts mirrors this limit.
@@ -13,7 +16,9 @@ const CARD_COMMENT_COUNT = 2;
 /** A Post as a signed-in User sees it; likedByMe (on it and its Comments) is from that User's side. */
 export type Post = LikeState & {
   id: string;
+  /** Empty when the Post is just an image. */
   text: string;
+  image: { url: string } | null;
   createdAt: Date;
   author: { username: string; displayName: string };
   commentCount: number;
@@ -26,6 +31,7 @@ function postSelect(viewerId: string) {
   return {
     id: true,
     text: true,
+    image: { select: { url: true } },
     createdAt: true,
     author: { select: { username: true, displayName: true } },
     ...likeStateSelect(viewerId),
@@ -52,17 +58,42 @@ function toPost({ _count, comments, likes, ...post }: SelectedPost): Post {
 
 export type PostCreateResult = { ok: true; post: Post } | { ok: false; message: string };
 
-/** Create a Post by the User with this id, after checking its text. */
-export async function createPost(authorId: string, input: { text: unknown }): Promise<PostCreateResult> {
+/** Create a Post by the User with this id from its text, an uploaded image, or both, after checking them. */
+export async function createPost(
+  imageStorage: ImageStorage,
+  authorId: string,
+  input: { text: unknown; image: Buffer | undefined },
+): Promise<PostCreateResult> {
   const text = typeof input.text === "string" ? input.text.trim() : "";
-  if (text === "" || text.length > MAX_POST_TEXT_LENGTH) {
-    return { ok: false, message: `A Post must be 1–${MAX_POST_TEXT_LENGTH} characters.` };
+  if (text.length > MAX_POST_TEXT_LENGTH) {
+    return { ok: false, message: `A Post's text can be at most ${MAX_POST_TEXT_LENGTH} characters.` };
+  }
+  if (text === "" && !input.image) {
+    return { ok: false, message: `A Post needs text (up to ${MAX_POST_TEXT_LENGTH} characters), an image, or both.` };
   }
   if (containsBannedText(text)) {
     return { ok: false, message: "That Post isn't allowed. Please reword it." };
   }
-  const post = await prisma.post.create({ data: { authorId, text }, select: postSelect(authorId) });
-  return { ok: true, post: toPost(post) };
+
+  let image: StoredImage | undefined;
+  try {
+    image = input.image && (await storeImage(imageStorage, input.image, "post"));
+  } catch (error) {
+    if (error instanceof UnreadableImageError) return { ok: false, message: error.message };
+    throw error;
+  }
+
+  try {
+    const post = await prisma.post.create({
+      data: { author: { connect: { id: authorId } }, text, ...(image && { image: { create: image } }) },
+      select: postSelect(authorId),
+    });
+    return { ok: true, post: toPost(post) };
+  } catch (error) {
+    // Don't leave a stored file that no row points at.
+    if (image) await discardStoredFile(imageStorage, image.providerId);
+    throw error;
+  }
 }
 
 /** The Post with this id as the User with this id sees it, or null if there is none. */
@@ -73,11 +104,23 @@ export async function findPost(viewerId: string, postId: string): Promise<Post |
 
 export type PostDeleteResult = { ok: true } | { ok: false; reason: "not-found" | "not-author" };
 
-/** Delete the Post with this id, if the User with this id authored it. */
-export async function deletePost(userId: string, postId: string): Promise<PostDeleteResult> {
-  // One statement, so the author check and the delete can't be split by a concurrent request.
-  const { count } = await prisma.post.deleteMany({ where: { id: postId, authorId: userId } });
-  if (count === 1) return { ok: true };
+/** Delete the Post with this id, if the User with this id authored it, and its image (a failure to remove the file is only logged). */
+export async function deletePost(imageStorage: ImageStorage, userId: string, postId: string): Promise<PostDeleteResult> {
+  const deleted = await prisma.$transaction(async (tx) => {
+    // The author check and the delete are one statement, so a concurrent request can't split them.
+    const post = await tx.post
+      .delete({ where: { id: postId, authorId: userId }, select: { image: { select: { id: true, providerId: true } } } })
+      .catch((error: unknown) => {
+        if (isRecordNotFound(error)) return null;
+        throw error;
+      });
+    if (post?.image) await tx.image.delete({ where: { id: post.image.id } });
+    return post;
+  });
+  if (deleted) {
+    if (deleted.image) await discardStoredFile(imageStorage, deleted.image.providerId);
+    return { ok: true };
+  }
   const exists = await prisma.post.count({ where: { id: postId } });
   return { ok: false, reason: exists ? "not-author" : "not-found" };
 }

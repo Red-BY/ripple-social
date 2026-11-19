@@ -15,12 +15,18 @@ export function onUnauthorized(handler: () => void): void {
   handleUnauthorized = handler;
 }
 
-/** Call the API at `/api${path}` and return its JSON body, throwing ApiError on a non-2xx response. */
+/**
+ * Call the API at `/api${path}` and return its JSON body, throwing ApiError on a non-2xx response.
+ * A FormData body is sent as multipart (for file uploads); any other body as JSON.
+ */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const { body } = init;
+  const isForm = body instanceof FormData;
   const response = await fetch(`/api${path}`, {
     method: init.method ?? "GET",
-    headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    // The browser sets a multipart Content-Type, with its boundary, for FormData itself.
+    headers: body === undefined || isForm ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
 
   if (!response.ok) {

@@ -23,6 +23,7 @@ describe("POST /api/posts", () => {
     expect(response.body.post).toEqual({
       id: expect.any(String),
       text: "Hello, Ripple.",
+      image: null,
       createdAt: expect.any(String),
       author: { username: "Ada", displayName: "Ada" },
       likeCount: 0,

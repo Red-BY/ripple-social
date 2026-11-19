@@ -6,7 +6,9 @@ import { profilePath } from "./profiles";
 /** A Post, as the API returns it; likedByMe is from the signed-in User's side. */
 export type Post = LikeState & {
   id: string;
+  /** Empty when the Post is just an image. */
   text: string;
+  image: { url: string } | null;
   /** ISO 8601. */
   createdAt: string;
   author: { username: string; displayName: string };
@@ -26,8 +28,16 @@ export function postPath(postId: string): string {
   return `/posts/${encodeURIComponent(postId)}`;
 }
 
-export async function createPost(text: string): Promise<Post> {
-  const { post } = await api<{ post: Post }>("/posts", { method: "POST", body: { text } });
+/** Create a Post from text, an image, or both; with an image it is sent as a multipart upload. */
+export async function createPost(text: string, image: File | null): Promise<Post> {
+  let body: unknown = { text };
+  if (image) {
+    const form = new FormData();
+    form.append("text", text);
+    form.append("image", image);
+    body = form;
+  }
+  const { post } = await api<{ post: Post }>("/posts", { method: "POST", body });
   return post;
 }
 

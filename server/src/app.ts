@@ -7,6 +7,8 @@ import { createPassport } from "./auth/passport.js";
 import { requireUser } from "./auth/require-user.js";
 import { createAuthRouter } from "./auth/routes.js";
 import { createSessionMiddleware } from "./auth/session.js";
+import { createCloudinaryStorage } from "./images/cloudinary-storage.js";
+import type { ImageStorage } from "./images/image-storage.js";
 import { prisma } from "./lib/prisma.js";
 import { createContentRateLimit } from "./moderation/content-rate-limit.js";
 import { createFeedsRouter } from "./posts/feed-routes.js";
@@ -20,12 +22,15 @@ export type AppOptions = {
   contentRateLimitPerWindow?: number;
   /** The built client (client/dist). When set, Express serves it and answers non-API routes with its index.html. */
   clientDistDir?: string;
+  /** Where uploaded images are stored; Cloudinary unless given (tests pass a fake). */
+  imageStorage?: ImageStorage;
 };
 
 export function createApp({
   authRateLimitPerWindow = 20,
   contentRateLimitPerWindow = 30,
   clientDistDir,
+  imageStorage = createCloudinaryStorage(),
 }: AppOptions = {}): Express {
   const sessionSecret = process.env.SESSION_SECRET;
   if (!sessionSecret) {
@@ -63,7 +68,7 @@ export function createApp({
   const contentRateLimit = createContentRateLimit(contentRateLimitPerWindow);
   app.use("/api/posts/:postId/comments", createPostCommentsRouter({ contentRateLimit }));
   app.use("/api/posts/:postId/like", createPostLikeRouter());
-  app.use("/api/posts", createPostsRouter({ contentRateLimit }));
+  app.use("/api/posts", createPostsRouter({ contentRateLimit, imageStorage }));
   app.use("/api/comments/:commentId/like", createCommentLikeRouter());
   app.use("/api/comments", createCommentsRouter());
   app.use("/api/feeds", createFeedsRouter());

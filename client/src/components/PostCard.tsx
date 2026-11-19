@@ -19,7 +19,7 @@ type PostCardProps = {
   showComments?: boolean;
 };
 
-/** A Post with its author and time, Likes, comment count, and latest Comments; the author can delete it. */
+/** A Post with its author and time, text and image, Likes, comment count, and latest Comments; the author can delete it. */
 export function PostCard({ post, onDeleted, showComments = true }: PostCardProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
@@ -70,7 +70,15 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
             </Button>
           )}
         </header>
-        <p className="whitespace-pre-line break-words">{post.text}</p>
+        {post.text && <p className="whitespace-pre-line break-words">{post.text}</p>}
+        {post.image && (
+          <img
+            src={post.image.url}
+            alt={post.text ? "" : `Image posted by ${post.author.displayName}`}
+            loading="lazy"
+            className="mt-1 max-h-[32rem] w-fit max-w-full rounded-md border object-contain"
+          />
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

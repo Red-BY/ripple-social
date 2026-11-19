@@ -1,0 +1,21 @@
+import { compressImage, type ImageKind } from "./compress.js";
+import type { ImageStorage, StoredFile } from "./image-storage.js";
+
+/** What an Image row records about a stored file. */
+export type StoredImage = StoredFile & { bytes: number; kind: ImageKind };
+
+/** Compress an uploaded image (throwing UnreadableImageError if it isn't one we accept) and store it. */
+export async function storeImage(storage: ImageStorage, upload: Buffer, kind: ImageKind): Promise<StoredImage> {
+  const file = await compressImage(upload, kind);
+  const { providerId, url } = await storage.save(file, kind);
+  return { providerId, url, bytes: file.byteLength, kind };
+}
+
+/** Delete a stored file whose row is gone (or never got written). A failure is logged, never thrown (PRD I4). */
+export async function discardStoredFile(storage: ImageStorage, providerId: string): Promise<void> {
+  try {
+    await storage.remove(providerId);
+  } catch (error) {
+    console.error(`Couldn't delete stored image ${providerId}`, error);
+  }
+}

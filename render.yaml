@@ -30,3 +30,6 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
+      # Cloudinary "API environment variable" (cloudinary://key:secret@cloud); stores uploaded images.
+      - key: CLOUDINARY_URL
+        sync: false
