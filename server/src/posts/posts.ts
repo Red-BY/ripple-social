@@ -1,3 +1,4 @@
+import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
 
@@ -65,13 +66,39 @@ export async function listPostsBy(username: string, cursor: unknown): Promise<Pa
   const author = await prisma.user.findUnique({ where: { usernameLower: username.toLowerCase() }, select: { id: true } });
   if (!author) return { ok: false, reason: "no-such-user" };
 
+  return { ok: true, page: await pageOfPosts({ authorId: author.id }, after) };
+}
+
+/** Following: by the viewer and the Users they Follow. Discover: by every other User. client/src/lib/posts.ts mirrors this list. */
+export const FEEDS = ["discover", "following"] as const;
+export type Feed = (typeof FEEDS)[number];
+
+export type FeedResult = { ok: true; page: PagedPosts } | { ok: false; reason: "bad-cursor" };
+
+/** One page of a Feed for the User with this id, newest first. */
+export async function listFeed(viewerId: string, feed: Feed, cursor: unknown): Promise<FeedResult> {
+  const after = cursor === undefined ? null : decodeCursor(cursor);
+  if (after === undefined) return { ok: false, reason: "bad-cursor" };
+
+  const followedByViewer: Prisma.UserWhereInput = { followers: { some: { followerId: viewerId } } };
+  const where: Prisma.PostWhereInput =
+    feed === "following"
+      ? { OR: [{ authorId: viewerId }, { author: followedByViewer }] }
+      : { authorId: { not: viewerId }, author: { NOT: followedByViewer } };
+  return { ok: true, page: await pageOfPosts(where, after) };
+}
+
+/** The page of Posts matching `where` that comes after the cursor position (or the newest page, given null). */
+async function pageOfPosts(where: Prisma.PostWhereInput, after: Cursor | null): Promise<PagedPosts> {
   const posts = await prisma.post.findMany({
     where: {
-      authorId: author.id,
-      // Keyset pagination: Posts made after the first page loaded can't shift later pages.
-      ...(after && {
-        OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }],
-      }),
+      AND: [
+        where,
+        // Keyset pagination: Posts made after the first page loaded can't shift later pages.
+        after
+          ? { OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] }
+          : {},
+      ],
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: PAGE_SIZE + 1,
@@ -79,7 +106,7 @@ export async function listPostsBy(username: string, cursor: unknown): Promise<Pa
   });
   const hasMore = posts.length > PAGE_SIZE;
   const page = posts.slice(0, PAGE_SIZE);
-  return { ok: true, page: { posts: page, nextCursor: hasMore ? encodeCursor(page.at(-1)!) : null } };
+  return { posts: page, nextCursor: hasMore ? encodeCursor(page.at(-1)!) : null };
 }
 
 type Cursor = { createdAt: Date; id: string };

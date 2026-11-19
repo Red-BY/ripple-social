@@ -37,6 +37,21 @@ export async function deletePost(postId: string): Promise<void> {
 
 /** One page of this User's Posts; omit the cursor for the newest page. */
 export async function fetchPostsBy(username: string, cursor?: string): Promise<PagedPosts> {
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return api<PagedPosts>(`${profilePath(username)}/posts${query}`);
+  return api<PagedPosts>(`${profilePath(username)}/posts${cursorQuery(cursor)}`);
+}
+
+/**
+ * Following: Posts by the signed-in User and the Users they Follow. Discover: Posts by everyone else.
+ * Mirrors FEEDS in server/src/posts/posts.ts.
+ */
+export const FEEDS = ["discover", "following"] as const;
+export type Feed = (typeof FEEDS)[number];
+
+/** One page of a Feed; omit the cursor for the newest page. */
+export async function fetchFeed(feed: Feed, cursor?: string): Promise<PagedPosts> {
+  return api<PagedPosts>(`/feeds/${feed}${cursorQuery(cursor)}`);
+}
+
+function cursorQuery(cursor: string | undefined): string {
+  return cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
 }

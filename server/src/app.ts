@@ -7,6 +7,7 @@ import { createAuthRouter } from "./auth/routes.js";
 import { createSessionMiddleware } from "./auth/session.js";
 import { prisma } from "./lib/prisma.js";
 import { createContentRateLimit } from "./moderation/content-rate-limit.js";
+import { createFeedsRouter } from "./posts/feed-routes.js";
 import { createPostsRouter } from "./posts/routes.js";
 import { createProfilesRouter } from "./profiles/routes.js";
 
@@ -59,6 +60,7 @@ export function createApp({
   app.use("/api/following", createFollowingRouter());
   const contentRateLimit = createContentRateLimit(contentRateLimitPerWindow);
   app.use("/api/posts", createPostsRouter({ contentRateLimit }));
+  app.use("/api/feeds", createFeedsRouter());
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found." });

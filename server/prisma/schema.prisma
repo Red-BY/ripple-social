@@ -41,6 +41,8 @@ model Post {
 
   /// Serves a User's Posts newest first, keyset-paginated on (createdAt, id).
   @@index([authorId, createdAt(sort: Desc), id(sort: Desc)])
+  /// Serves both Feeds, which merge many authors' Posts newest first.
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
 }
 
 /// The follower sees the followee's Posts in their Following Feed.
