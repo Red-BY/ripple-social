@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { listPostsBy } from "../posts/posts.js";
 import { findProfile, editProfile } from "./profiles.js";
 
 export function createProfilesRouter(): Router {
@@ -27,6 +28,16 @@ export function createProfilesRouter(): Router {
       return;
     }
     res.json({ profile: result.profile });
+  });
+
+  router.get("/:username/posts", async (req, res) => {
+    const result = await listPostsBy(req.params.username, req.query.cursor);
+    if (!result.ok) {
+      if (result.reason === "no-such-user") res.status(404).json({ error: "No User has that Username." });
+      else res.status(400).json({ error: "That page cursor isn't valid." });
+      return;
+    }
+    res.json(result.page);
   });
 
   return router;

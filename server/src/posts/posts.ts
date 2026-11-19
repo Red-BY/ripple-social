@@ -1,0 +1,102 @@
+import { prisma } from "../lib/prisma.js";
+import { containsBannedText } from "../moderation/moderation.js";
+
+// client/src/lib/posts.ts mirrors this limit.
+const MAX_POST_TEXT_LENGTH = 280;
+
+/** A Post as any signed-in User sees it. */
+export type Post = {
+  id: string;
+  text: string;
+  createdAt: Date;
+  author: { username: string; displayName: string };
+};
+
+const postSelect = {
+  id: true,
+  text: true,
+  createdAt: true,
+  author: { select: { username: true, displayName: true } },
+} as const;
+
+export type PostCreateResult = { ok: true; post: Post } | { ok: false; message: string };
+
+/** Create a Post by the User with this id, after checking its text. */
+export async function createPost(authorId: string, input: { text: unknown }): Promise<PostCreateResult> {
+  const text = typeof input.text === "string" ? input.text.trim() : "";
+  if (text === "" || text.length > MAX_POST_TEXT_LENGTH) {
+    return { ok: false, message: `A Post must be 1–${MAX_POST_TEXT_LENGTH} characters.` };
+  }
+  if (containsBannedText(text)) {
+    return { ok: false, message: "That Post isn't allowed. Please reword it." };
+  }
+  const post = await prisma.post.create({ data: { authorId, text }, select: postSelect });
+  return { ok: true, post };
+}
+
+/** The Post with this id, or null if there is none. */
+export async function findPost(postId: string): Promise<Post | null> {
+  return prisma.post.findUnique({ where: { id: postId }, select: postSelect });
+}
+
+export type PostDeleteResult = { ok: true } | { ok: false; reason: "not-found" | "not-author" };
+
+/** Delete the Post with this id, if the User with this id authored it. */
+export async function deletePost(userId: string, postId: string): Promise<PostDeleteResult> {
+  // One statement, so the author check and the delete can't be split by a concurrent request.
+  const { count } = await prisma.post.deleteMany({ where: { id: postId, authorId: userId } });
+  if (count === 1) return { ok: true };
+  const exists = await prisma.post.count({ where: { id: postId } });
+  return { ok: false, reason: exists ? "not-author" : "not-found" };
+}
+
+const PAGE_SIZE = 20;
+
+/** One page of Posts, newest first; pass nextCursor back to get the page after it (null on the last page). */
+export type PagedPosts = { posts: Post[]; nextCursor: string | null };
+
+export type PagedPostsResult = { ok: true; page: PagedPosts } | { ok: false; reason: "no-such-user" | "bad-cursor" };
+
+/** The Posts by the User with this Username (any letter case), newest first, one page at a time. */
+export async function listPostsBy(username: string, cursor: unknown): Promise<PagedPostsResult> {
+  const after = cursor === undefined ? null : decodeCursor(cursor);
+  if (after === undefined) return { ok: false, reason: "bad-cursor" };
+
+  const author = await prisma.user.findUnique({ where: { usernameLower: username.toLowerCase() }, select: { id: true } });
+  if (!author) return { ok: false, reason: "no-such-user" };
+
+  const posts = await prisma.post.findMany({
+    where: {
+      authorId: author.id,
+      // Keyset pagination: Posts made after the first page loaded can't shift later pages.
+      ...(after && {
+        OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }],
+      }),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: PAGE_SIZE + 1,
+    select: postSelect,
+  });
+  const hasMore = posts.length > PAGE_SIZE;
+  const page = posts.slice(0, PAGE_SIZE);
+  return { ok: true, page: { posts: page, nextCursor: hasMore ? encodeCursor(page.at(-1)!) : null } };
+}
+
+type Cursor = { createdAt: Date; id: string };
+
+function encodeCursor({ createdAt, id }: Cursor): string {
+  return Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString("base64url");
+}
+
+/** The position a cursor marks, or undefined if it isn't one encodeCursor made. */
+function decodeCursor(cursor: unknown): Cursor | undefined {
+  if (typeof cursor !== "string") return undefined;
+  try {
+    const [iso, id] = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    const createdAt = new Date(iso);
+    if (typeof iso !== "string" || typeof id !== "string" || Number.isNaN(createdAt.getTime())) return undefined;
+    return { createdAt, id };
+  } catch {
+    return undefined;
+  }
+}

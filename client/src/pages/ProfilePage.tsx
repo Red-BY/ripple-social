@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
+import { ProfilePosts } from "@/components/ProfilePosts";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { fetchProfile, type Profile } from "@/lib/profiles";
@@ -74,10 +75,7 @@ function ProfileDetails({ profile, isOwn }: { profile: Profile; isOwn: boolean }
           </p>
         </div>
       </section>
-      <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Posts</h2>
-        <p className="text-muted-foreground">No Posts yet.</p>
-      </section>
+      <ProfilePosts key={profile.username} username={profile.username} isOwn={isOwn} />
     </>
   );
 }

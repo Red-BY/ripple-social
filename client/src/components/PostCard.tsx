@@ -1,0 +1,77 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { useAuth } from "@/auth/AuthProvider";
+import { Avatar } from "@/components/Avatar";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api";
+import { deletePost, postPath, type Post } from "@/lib/posts";
+import { profilePath } from "@/lib/profiles";
+import { formatPostTime } from "./post-time";
+
+type PostCardProps = {
+  post: Post;
+  /** Called once the signed-in author has deleted this Post. */
+  onDeleted: (post: Post) => void;
+};
+
+/** A Post with its author and time; the author can delete it. */
+export function PostCard({ post, onDeleted }: PostCardProps) {
+  const { user } = useAuth();
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isOwn = post.author.username === user?.username;
+
+  async function handleDelete() {
+    if (!window.confirm("Delete this Post? This can't be undone.")) return;
+    setError(null);
+    setDeleting(true);
+    try {
+      await deletePost(post.id);
+      onDeleted(post);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "Couldn't delete this Post. Please try again.");
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <article className="flex gap-3 border-b py-4 last:border-b-0">
+      <Link to={profilePath(post.author.username)} className="shrink-0">
+        <Avatar displayName={post.author.displayName} />
+      </Link>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <Link to={profilePath(post.author.username)} className="font-semibold hover:underline">
+            {post.author.displayName}
+          </Link>
+          <span className="text-muted-foreground">@{post.author.username}</span>
+          <span className="text-muted-foreground" aria-hidden>
+            ·
+          </span>
+          <Link to={postPath(post.id)} className="text-muted-foreground hover:underline">
+            <time dateTime={post.createdAt} title={new Date(post.createdAt).toLocaleString()}>
+              {formatPostTime(post.createdAt)}
+            </time>
+          </Link>
+          {isOwn && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto h-auto px-2 py-0 text-muted-foreground"
+              disabled={deleting}
+              onClick={() => void handleDelete()}
+            >
+              Delete
+            </Button>
+          )}
+        </header>
+        <p className="whitespace-pre-line break-words">{post.text}</p>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    </article>
+  );
+}

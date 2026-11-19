@@ -23,6 +23,21 @@ model User {
 
   following Follow[] @relation("follower")
   followers Follow[] @relation("followee")
+  posts     Post[]
+}
+
+/// Visible to every signed-in User; deletable by its author, never editable.
+model Post {
+  id        String   @id @default(uuid())
+  authorId  String
+  /// Up to 280 characters. Required until Posts can carry an image.
+  text      String
+  createdAt DateTime @default(now())
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  /// Serves a User's Posts newest first, keyset-paginated on (createdAt, id).
+  @@index([authorId, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 /// The follower sees the followee's Posts in their Following Feed.

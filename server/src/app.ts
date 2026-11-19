@@ -5,16 +5,24 @@ import { requireUser } from "./auth/require-user.js";
 import { createAuthRouter } from "./auth/routes.js";
 import { createSessionMiddleware } from "./auth/session.js";
 import { prisma } from "./lib/prisma.js";
+import { createContentRateLimit } from "./moderation/content-rate-limit.js";
+import { createPostsRouter } from "./posts/routes.js";
 import { createProfilesRouter } from "./profiles/routes.js";
 
 export type AppOptions = {
   /** See AuthRouterOptions.rateLimitPerWindow. */
   authRateLimitPerWindow?: number;
+  /** Posts + Comments each User may create per 10 minutes. */
+  contentRateLimitPerWindow?: number;
   /** The built client (client/dist). When set, Express serves it and answers non-API routes with its index.html. */
   clientDistDir?: string;
 };
 
-export function createApp({ authRateLimitPerWindow = 20, clientDistDir }: AppOptions = {}): Express {
+export function createApp({
+  authRateLimitPerWindow = 20,
+  contentRateLimitPerWindow = 30,
+  clientDistDir,
+}: AppOptions = {}): Express {
   const sessionSecret = process.env.SESSION_SECRET;
   if (!sessionSecret) {
     throw new Error("SESSION_SECRET is not set; copy it from server/.env.example into server/.env");
@@ -46,6 +54,8 @@ export function createApp({ authRateLimitPerWindow = 20, clientDistDir }: AppOpt
   // Every API route registered below this line requires a signed-in User.
   app.use("/api", requireUser);
   app.use("/api/users", createProfilesRouter());
+  const contentRateLimit = createContentRateLimit(contentRateLimitPerWindow);
+  app.use("/api/posts", createPostsRouter({ contentRateLimit }));
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found." });
