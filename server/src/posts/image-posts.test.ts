@@ -108,7 +108,7 @@ describe("POST /api/posts with an image", () => {
         .attach("image", await solidImage(500, 400, "gif"), { filename: "a.gif", contentType: "image/gif" })
     ).body;
 
-    // No endpoint exposes the byte size yet (the storage budget will read it), so check the row itself.
+    // No endpoint exposes the byte size (only the storage budget reads it), so check the row itself.
     const { image } = await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { image: true } });
     const [entry] = [...imageStorage.files.entries()];
     if (!entry) throw new Error("No image was stored.");

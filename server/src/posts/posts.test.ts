@@ -24,6 +24,7 @@ describe("POST /api/posts", () => {
       id: expect.any(String),
       text: "Hello, Ripple.",
       image: null,
+      imageRemovedAt: null,
       createdAt: expect.any(String),
       author: { username: "Ada", displayName: "Ada" },
       likeCount: 0,

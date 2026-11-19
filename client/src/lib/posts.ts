@@ -9,6 +9,8 @@ export type Post = LikeState & {
   /** Empty when the Post is just an image. */
   text: string;
   image: { url: string } | null;
+  /** ISO 8601; set once the Post's image was removed to free up space, null if it never was. */
+  imageRemovedAt: string | null;
   /** ISO 8601. */
   createdAt: string;
   author: { username: string; displayName: string };

@@ -19,7 +19,7 @@ type PostCardProps = {
   showComments?: boolean;
 };
 
-/** A Post with its author and time, text and image, Likes, comment count, and latest Comments; the author can delete it. */
+/** A Post with its author and time, text and image (or a note that it was removed), Likes, comment count, and latest Comments; the author can delete it. */
 export function PostCard({ post, onDeleted, showComments = true }: PostCardProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
@@ -78,6 +78,11 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
             loading="lazy"
             className="mt-1 max-h-[32rem] w-fit max-w-full rounded-md border object-contain"
           />
+        )}
+        {post.imageRemovedAt && (
+          <p className="mt-1 w-fit rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+            Image removed to free up space
+          </p>
         )}
         {error && (
           <p role="alert" className="text-sm text-destructive">

@@ -9,6 +9,7 @@ import { createAuthRouter } from "./auth/routes.js";
 import { createSessionMiddleware } from "./auth/session.js";
 import { createCloudinaryStorage } from "./images/cloudinary-storage.js";
 import type { ImageStorage } from "./images/image-storage.js";
+import { readStorageBudget } from "./images/storage-budget.js";
 import { prisma } from "./lib/prisma.js";
 import { createContentRateLimit } from "./moderation/content-rate-limit.js";
 import { createFeedsRouter } from "./posts/feed-routes.js";
@@ -24,6 +25,8 @@ export type AppOptions = {
   clientDistDir?: string;
   /** Where uploaded images are stored; Cloudinary unless given (tests pass a fake). */
   imageStorage?: ImageStorage;
+  /** Bytes all stored images may take in total; IMAGE_STORAGE_BUDGET_MB (default 5 GB) unless given. */
+  imageStorageBudgetBytes?: number;
 };
 
 export function createApp({
@@ -31,6 +34,7 @@ export function createApp({
   contentRateLimitPerWindow = 30,
   clientDistDir,
   imageStorage = createCloudinaryStorage(),
+  imageStorageBudgetBytes = readStorageBudget(process.env.IMAGE_STORAGE_BUDGET_MB),
 }: AppOptions = {}): Express {
   const sessionSecret = process.env.SESSION_SECRET;
   if (!sessionSecret) {
@@ -68,7 +72,8 @@ export function createApp({
   const contentRateLimit = createContentRateLimit(contentRateLimitPerWindow);
   app.use("/api/posts/:postId/comments", createPostCommentsRouter({ contentRateLimit }));
   app.use("/api/posts/:postId/like", createPostLikeRouter());
-  app.use("/api/posts", createPostsRouter({ contentRateLimit, imageStorage }));
+  const images = { storage: imageStorage, budgetBytes: imageStorageBudgetBytes };
+  app.use("/api/posts", createPostsRouter({ contentRateLimit, images }));
   app.use("/api/comments/:commentId/like", createCommentLikeRouter());
   app.use("/api/comments", createCommentsRouter());
   app.use("/api/feeds", createFeedsRouter());

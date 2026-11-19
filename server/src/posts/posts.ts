@@ -2,7 +2,8 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { type Comment, commentSelect, toComment } from "../comments/comments.js";
 import { UnreadableImageError } from "../images/compress.js";
 import type { ImageStorage } from "../images/image-storage.js";
-import { discardStoredFile, type StoredImage, storeImage } from "../images/images.js";
+import { discardStoredFile, type ImageStore, type StoredImage, storeImage } from "../images/images.js";
+import { makeRoomFor, StorageFullError } from "../images/storage-budget.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { isRecordNotFound, prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
@@ -19,6 +20,8 @@ export type Post = LikeState & {
   /** Empty when the Post is just an image. */
   text: string;
   image: { url: string } | null;
+  /** When the Post's image was evicted to free up space (ADR-0003); null if it never was. */
+  imageRemovedAt: Date | null;
   createdAt: Date;
   author: { username: string; displayName: string };
   commentCount: number;
@@ -32,6 +35,7 @@ function postSelect(viewerId: string) {
     id: true,
     text: true,
     image: { select: { url: true } },
+    imageRemovedAt: true,
     createdAt: true,
     author: { select: { username: true, displayName: true } },
     ...likeStateSelect(viewerId),
@@ -60,7 +64,7 @@ export type PostCreateResult = { ok: true; post: Post } | { ok: false; message: 
 
 /** Create a Post by the User with this id from its text, an uploaded image, or both, after checking them. */
 export async function createPost(
-  imageStorage: ImageStorage,
+  images: ImageStore,
   authorId: string,
   input: { text: unknown; image: Buffer | undefined },
 ): Promise<PostCreateResult> {
@@ -77,22 +81,31 @@ export async function createPost(
 
   let image: StoredImage | undefined;
   try {
-    image = input.image && (await storeImage(imageStorage, input.image, "post"));
+    image = input.image && (await storeImage(images.storage, input.image, "post"));
   } catch (error) {
     if (error instanceof UnreadableImageError) return { ok: false, message: error.message };
     throw error;
   }
 
+  let evicted: string[] = [];
   try {
-    const post = await prisma.post.create({
-      data: { author: { connect: { id: authorId } }, text, ...(image && { image: { create: image } }) },
-      select: postSelect(authorId),
+    const post = await prisma.$transaction(async (tx) => {
+      // The new file is already stored, so nothing is evicted unless its Post is saved too (ADR-0003).
+      if (image) evicted = await makeRoomFor(tx, image.bytes, images.budgetBytes);
+      return tx.post.create({
+        data: { author: { connect: { id: authorId } }, text, ...(image && { image: { create: image } }) },
+        select: postSelect(authorId),
+      });
     });
     return { ok: true, post: toPost(post) };
   } catch (error) {
     // Don't leave a stored file that no row points at.
-    if (image) await discardStoredFile(imageStorage, image.providerId);
+    if (image) await discardStoredFile(images.storage, image.providerId);
+    if (error instanceof StorageFullError) return { ok: false, message: error.message };
     throw error;
+  } finally {
+    // The evicted rows are gone (the transaction committed), so their files go too; failures are only logged.
+    for (const providerId of evicted) await discardStoredFile(images.storage, providerId);
   }
 }
 

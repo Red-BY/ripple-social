@@ -21,8 +21,8 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  following Follow[] @relation("follower")
-  followers Follow[] @relation("followee")
+  following Follow[]  @relation("follower")
+  followers Follow[]  @relation("followee")
   posts     Post[]
   comments  Comment[]
 
@@ -35,12 +35,14 @@ model User {
 
 /// Visible to every signed-in User; deletable by its author, never editable.
 model Post {
-  id        String   @id @default(uuid())
-  authorId  String
+  id             String    @id @default(uuid())
+  authorId       String
   /// Up to 280 characters; empty when the Post is just an image. A Post has text, an image, or both.
-  text      String
-  imageId   String?  @unique
-  createdAt DateTime @default(now())
+  text           String
+  imageId        String?   @unique
+  /// When its image was evicted to keep image storage within budget (ADR-0003); null if it never was.
+  imageRemovedAt DateTime?
+  createdAt      DateTime  @default(now())
 
   author   User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
   /// Deleting a Post deletes its image (app code removes the row and the stored file).
@@ -73,6 +75,9 @@ model Image {
   createdAt  DateTime  @default(now())
 
   post Post?
+
+  /// Serves eviction, which removes the oldest Post images first.
+  @@index([kind, createdAt, id])
 }
 
 /// Short text by a User on a Post; a Post's Comments form a flat list. Deletable by its author, never editable.
