@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
+import { LikeButton } from "@/components/LikeButton";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { deleteComment, type Comment } from "@/lib/comments";
@@ -13,7 +14,7 @@ type CommentItemProps = {
   onDeleted?: (comment: Comment) => void;
 };
 
-/** A Comment with its author and time. */
+/** A Comment with its author, time, and Likes. */
 export function CommentItem({ comment, onDeleted }: CommentItemProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
@@ -63,6 +64,9 @@ export function CommentItem({ comment, onDeleted }: CommentItemProps) {
         )}
       </div>
       <p className="whitespace-pre-line break-words">{comment.text}</p>
+      <div>
+        <LikeButton target={{ kind: "comment", id: comment.id }} initial={comment} />
+      </div>
       {error && (
         <p role="alert" className="text-destructive">
           {error}

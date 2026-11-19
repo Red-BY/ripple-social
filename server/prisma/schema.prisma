@@ -26,6 +26,9 @@ model User {
   posts     Post[]
   comments  Comment[]
 
+  postLikes    PostLike[]
+  commentLikes CommentLike[]
+
   outgoingFollowRequests FollowRequest[] @relation("requester")
   incomingFollowRequests FollowRequest[] @relation("recipient")
 }
@@ -38,8 +41,9 @@ model Post {
   text      String
   createdAt DateTime @default(now())
 
-  author   User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author   User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
   comments Comment[]
+  likes    PostLike[]
 
   /// Serves a User's Posts newest first, keyset-paginated on (createdAt, id).
   @@index([authorId, createdAt(sort: Desc), id(sort: Desc)])
@@ -57,13 +61,46 @@ model Comment {
   createdAt DateTime @default(now())
 
   /// Deleting a Post deletes its Comments.
-  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  post   Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  likes  CommentLike[]
 
   /// Serves a Post's Comments in either order: all oldest first, or the latest 2 for its card.
   @@index([postId, createdAt, id])
   /// Serves the cascade when a User is deleted (the admin CLI can delete any User).
   @@index([authorId])
+}
+
+/// A User's Like of a Post. The primary key allows at most one per User per Post.
+model PostLike {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  /// Deleting a Post deletes its Likes.
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// postId first: serves a Post's like count and whether the viewer Liked it.
+  @@id([postId, userId])
+  /// Serves the cascade when a User is deleted.
+  @@index([userId])
+}
+
+/// A User's Like of a Comment. The primary key allows at most one per User per Comment.
+model CommentLike {
+  commentId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  /// Deleting a Comment (or its Post) deletes its Likes.
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// commentId first: serves a Comment's like count and whether the viewer Liked it.
+  @@id([commentId, userId])
+  /// Serves the cascade when a User is deleted.
+  @@index([userId])
 }
 
 /// The follower sees the followee's Posts in their Following Feed.

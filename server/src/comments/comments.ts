@@ -1,11 +1,13 @@
-import { prisma } from "../lib/prisma.js";
+import type { Prisma } from "../../generated/prisma/client.js";
+import { isForeignKeyViolation, prisma } from "../lib/prisma.js";
+import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { containsBannedText } from "../moderation/moderation.js";
 
 // client/src/lib/comments.ts mirrors this limit.
 const MAX_COMMENT_TEXT_LENGTH = 280;
 
-/** A Comment as any signed-in User sees it. */
-export type Comment = {
+/** A Comment as a signed-in User sees it; likedByMe is from that User's side. */
+export type Comment = LikeState & {
   id: string;
   postId: string;
   text: string;
@@ -13,13 +15,23 @@ export type Comment = {
   author: { username: string; displayName: string };
 };
 
-export const commentSelect = {
-  id: true,
-  postId: true,
-  text: true,
-  createdAt: true,
-  author: { select: { username: true, displayName: true } },
-} as const;
+/** Selects what toComment needs to show a Comment to the User with this id. */
+export function commentSelect(viewerId: string) {
+  return {
+    id: true,
+    postId: true,
+    text: true,
+    createdAt: true,
+    author: { select: { username: true, displayName: true } },
+    ...likeStateSelect(viewerId),
+  } as const satisfies Prisma.CommentSelect;
+}
+
+type SelectedComment = Prisma.CommentGetPayload<{ select: ReturnType<typeof commentSelect> }>;
+
+export function toComment({ _count, likes, ...comment }: SelectedComment): Comment {
+  return { ...comment, ...toLikeState({ _count, likes }) };
+}
 
 export type CommentCreateResult =
   | { ok: true; comment: Comment }
@@ -41,25 +53,21 @@ export async function createComment(
   }
   try {
     // No separate existence check: the foreign key also catches a Post deleted while this request runs.
-    const comment = await prisma.comment.create({ data: { authorId, postId, text }, select: commentSelect });
-    return { ok: true, comment };
+    const comment = await prisma.comment.create({ data: { authorId, postId, text }, select: commentSelect(authorId) });
+    return { ok: true, comment: toComment(comment) };
   } catch (error) {
     if (isForeignKeyViolation(error)) return { ok: false, reason: "no-such-post" };
     throw error;
   }
 }
 
-function isForeignKeyViolation(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2003";
-}
-
-/** All of the Post's Comments, oldest first, or null if there is no Post with this id. */
-export async function listComments(postId: string): Promise<Comment[] | null> {
+/** All of the Post's Comments, oldest first, as the User with this id sees them, or null if there is no Post with this id. */
+export async function listComments(viewerId: string, postId: string): Promise<Comment[] | null> {
   const post = await prisma.post.findUnique({
     where: { id: postId },
-    select: { comments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: commentSelect } },
+    select: { comments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: commentSelect(viewerId) } },
   });
-  return post?.comments ?? null;
+  return post ? post.comments.map(toComment) : null;
 }
 
 export type CommentDeleteResult = { ok: true } | { ok: false; reason: "not-found" | "not-author" };

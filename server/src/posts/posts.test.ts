@@ -25,6 +25,8 @@ describe("POST /api/posts", () => {
       text: "Hello, Ripple.",
       createdAt: expect.any(String),
       author: { username: "Ada", displayName: "Ada" },
+      likeCount: 0,
+      likedByMe: false,
       commentCount: 0,
       latestComments: [],
     });

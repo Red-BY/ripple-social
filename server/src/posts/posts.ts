@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.js";
-import { type Comment, commentSelect } from "../comments/comments.js";
+import { type Comment, commentSelect, toComment } from "../comments/comments.js";
+import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
 
@@ -9,8 +10,8 @@ const MAX_POST_TEXT_LENGTH = 280;
 /** How many of a Post's newest Comments its card shows. */
 const CARD_COMMENT_COUNT = 2;
 
-/** A Post as any signed-in User sees it. */
-export type Post = {
+/** A Post as a signed-in User sees it; likedByMe (on it and its Comments) is from that User's side. */
+export type Post = LikeState & {
   id: string;
   text: string;
   createdAt: Date;
@@ -20,19 +21,33 @@ export type Post = {
   latestComments: Comment[];
 };
 
-const postSelect = {
-  id: true,
-  text: true,
-  createdAt: true,
-  author: { select: { username: true, displayName: true } },
-  _count: { select: { comments: true } },
-  comments: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: CARD_COMMENT_COUNT, select: commentSelect },
-} as const satisfies Prisma.PostSelect;
+/** Selects what toPost needs to show a Post to the User with this id. */
+function postSelect(viewerId: string) {
+  return {
+    id: true,
+    text: true,
+    createdAt: true,
+    author: { select: { username: true, displayName: true } },
+    ...likeStateSelect(viewerId),
+    // Overrides likeStateSelect's _count, adding the comment count to the like count.
+    _count: { select: { comments: true, likes: true } },
+    comments: {
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: CARD_COMMENT_COUNT,
+      select: commentSelect(viewerId),
+    },
+  } as const satisfies Prisma.PostSelect;
+}
 
-type SelectedPost = Prisma.PostGetPayload<{ select: typeof postSelect }>;
+type SelectedPost = Prisma.PostGetPayload<{ select: ReturnType<typeof postSelect> }>;
 
-function toPost({ _count, comments, ...post }: SelectedPost): Post {
-  return { ...post, commentCount: _count.comments, latestComments: comments.toReversed() };
+function toPost({ _count, comments, likes, ...post }: SelectedPost): Post {
+  return {
+    ...post,
+    ...toLikeState({ _count, likes }),
+    commentCount: _count.comments,
+    latestComments: comments.toReversed().map(toComment),
+  };
 }
 
 export type PostCreateResult = { ok: true; post: Post } | { ok: false; message: string };
@@ -46,13 +61,13 @@ export async function createPost(authorId: string, input: { text: unknown }): Pr
   if (containsBannedText(text)) {
     return { ok: false, message: "That Post isn't allowed. Please reword it." };
   }
-  const post = await prisma.post.create({ data: { authorId, text }, select: postSelect });
+  const post = await prisma.post.create({ data: { authorId, text }, select: postSelect(authorId) });
   return { ok: true, post: toPost(post) };
 }
 
-/** The Post with this id, or null if there is none. */
-export async function findPost(postId: string): Promise<Post | null> {
-  const post = await prisma.post.findUnique({ where: { id: postId }, select: postSelect });
+/** The Post with this id as the User with this id sees it, or null if there is none. */
+export async function findPost(viewerId: string, postId: string): Promise<Post | null> {
+  const post = await prisma.post.findUnique({ where: { id: postId }, select: postSelect(viewerId) });
   return post && toPost(post);
 }
 
@@ -74,15 +89,15 @@ export type PagedPosts = { posts: Post[]; nextCursor: string | null };
 
 export type PagedPostsResult = { ok: true; page: PagedPosts } | { ok: false; reason: "no-such-user" | "bad-cursor" };
 
-/** The Posts by the User with this Username (any letter case), newest first, one page at a time. */
-export async function listPostsBy(username: string, cursor: unknown): Promise<PagedPostsResult> {
+/** The Posts by the User with this Username (any letter case), newest first, one page at a time, as the viewer sees them. */
+export async function listPostsBy(viewerId: string, username: string, cursor: unknown): Promise<PagedPostsResult> {
   const after = cursor === undefined ? null : decodeCursor(cursor);
   if (after === undefined) return { ok: false, reason: "bad-cursor" };
 
   const author = await prisma.user.findUnique({ where: { usernameLower: username.toLowerCase() }, select: { id: true } });
   if (!author) return { ok: false, reason: "no-such-user" };
 
-  return { ok: true, page: await pageOfPosts({ authorId: author.id }, after) };
+  return { ok: true, page: await pageOfPosts(viewerId, { authorId: author.id }, after) };
 }
 
 /** Following: by the viewer and the Users they Follow. Discover: by every other User. client/src/lib/posts.ts mirrors this list. */
@@ -101,11 +116,11 @@ export async function listFeed(viewerId: string, feed: Feed, cursor: unknown): P
     feed === "following"
       ? { OR: [{ authorId: viewerId }, { author: followedByViewer }] }
       : { authorId: { not: viewerId }, author: { NOT: followedByViewer } };
-  return { ok: true, page: await pageOfPosts(where, after) };
+  return { ok: true, page: await pageOfPosts(viewerId, where, after) };
 }
 
-/** The page of Posts matching `where` that comes after the cursor position (or the newest page, given null). */
-async function pageOfPosts(where: Prisma.PostWhereInput, after: Cursor | null): Promise<PagedPosts> {
+/** The page of Posts matching `where` that comes after the cursor position (or the newest page, given null), as the viewer sees them. */
+async function pageOfPosts(viewerId: string, where: Prisma.PostWhereInput, after: Cursor | null): Promise<PagedPosts> {
   const posts = await prisma.post.findMany({
     where: {
       AND: [
@@ -118,7 +133,7 @@ async function pageOfPosts(where: Prisma.PostWhereInput, after: Cursor | null): 
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: PAGE_SIZE + 1,
-    select: postSelect,
+    select: postSelect(viewerId),
   });
   const hasMore = posts.length > PAGE_SIZE;
   const page = posts.slice(0, PAGE_SIZE);

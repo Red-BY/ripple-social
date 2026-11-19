@@ -19,7 +19,7 @@ export function createPostsRouter({ contentRateLimit }: PostsRouterOptions): Rou
   });
 
   router.get("/:postId", async (req, res) => {
-    const post = await findPost(req.params.postId);
+    const post = await findPost(req.user!.id, req.params.postId);
     if (!post) {
       res.status(404).json({ error: "That Post doesn't exist." });
       return;

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
 import { CommentItem } from "@/components/CommentItem";
+import { LikeButton } from "@/components/LikeButton";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { deletePost, postPath, type Post } from "@/lib/posts";
@@ -18,7 +19,7 @@ type PostCardProps = {
   showComments?: boolean;
 };
 
-/** A Post with its author and time, comment count, and latest Comments; the author can delete it. */
+/** A Post with its author and time, Likes, comment count, and latest Comments; the author can delete it. */
 export function PostCard({ post, onDeleted, showComments = true }: PostCardProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
@@ -75,19 +76,20 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
             {error}
           </p>
         )}
-        {showComments && (
-          <>
-            <Link to={postPath(post.id)} className="self-start text-sm text-muted-foreground hover:underline">
+        <div className="flex flex-wrap items-center gap-x-4">
+          <LikeButton target={{ kind: "post", id: post.id }} initial={post} />
+          {showComments && (
+            <Link to={postPath(post.id)} className="text-sm text-muted-foreground hover:underline">
               {formatCommentCount(post.commentCount)}
             </Link>
-            {post.latestComments.length > 0 && (
-              <div className="mt-1 flex flex-col gap-2 border-l-2 pl-3">
-                {post.latestComments.map((comment) => (
-                  <CommentItem key={comment.id} comment={comment} />
-                ))}
-              </div>
-            )}
-          </>
+          )}
+        </div>
+        {showComments && post.latestComments.length > 0 && (
+          <div className="mt-1 flex flex-col gap-2 border-l-2 pl-3">
+            {post.latestComments.map((comment) => (
+              <CommentItem key={comment.id} comment={comment} />
+            ))}
+          </div>
         )}
       </div>
     </article>

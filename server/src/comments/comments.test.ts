@@ -42,6 +42,8 @@ describe("POST /api/posts/:postId/comments", () => {
       text: "Nice one.",
       createdAt: expect.any(String),
       author: { username: "Grace", displayName: "Grace" },
+      likeCount: 0,
+      likedByMe: false,
     });
   });
 

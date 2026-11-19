@@ -1,9 +1,10 @@
 import { api } from "./api";
 import type { Comment } from "./comments";
+import type { LikeState } from "./likes";
 import { profilePath } from "./profiles";
 
-/** A Post, as the API returns it. */
-export type Post = {
+/** A Post, as the API returns it; likedByMe is from the signed-in User's side. */
+export type Post = LikeState & {
   id: string;
   text: string;
   /** ISO 8601. */

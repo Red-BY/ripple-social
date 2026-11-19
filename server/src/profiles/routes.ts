@@ -41,7 +41,7 @@ export function createProfilesRouter(): Router {
   });
 
   router.get("/:username/posts", async (req, res) => {
-    const result = await listPostsBy(req.params.username, req.query.cursor);
+    const result = await listPostsBy(req.user!.id, req.params.username, req.query.cursor);
     if (!result.ok) {
       if (result.reason === "no-such-user") res.status(404).json({ error: "No User has that Username." });
       else res.status(400).json({ error: "That page cursor isn't valid." });
