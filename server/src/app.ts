@@ -5,6 +5,7 @@ import { requireUser } from "./auth/require-user.js";
 import { createAuthRouter } from "./auth/routes.js";
 import { createSessionMiddleware } from "./auth/session.js";
 import { prisma } from "./lib/prisma.js";
+import { createProfilesRouter } from "./profiles/routes.js";
 
 export type AppOptions = {
   /** See AuthRouterOptions.rateLimitPerWindow. */
@@ -44,6 +45,7 @@ export function createApp({ authRateLimitPerWindow = 20, clientDistDir }: AppOpt
   app.use("/api/auth", createAuthRouter(passport, { rateLimitPerWindow: authRateLimitPerWindow }));
   // Every API route registered below this line requires a signed-in User.
   app.use("/api", requireUser);
+  app.use("/api/users", createProfilesRouter());
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found." });

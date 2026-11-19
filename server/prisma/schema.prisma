@@ -20,6 +20,22 @@ model User {
   bio           String   @default("")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  following Follow[] @relation("follower")
+  followers Follow[] @relation("followee")
+}
+
+/// The follower sees the followee's Posts in their Following Feed.
+model Follow {
+  followerId String
+  followeeId String
+  createdAt  DateTime @default(now())
+
+  follower User @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followee User @relation("followee", fields: [followeeId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followeeId])
+  @@index([followeeId])
 }
 
 /// Session store for connect-pg-simple; its column names are fixed by that library.

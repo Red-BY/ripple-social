@@ -1,0 +1,33 @@
+import { api } from "./api";
+
+/** A User's Profile, as GET /api/users/:username returns it. */
+export type Profile = {
+  username: string;
+  displayName: string;
+  bio: string;
+  isGuest: boolean;
+  followerCount: number;
+  followingCount: number;
+};
+
+/** Mirrors the limits in server/src/profiles/profiles.ts, so the form can stop overlong input before sending it. */
+export const MAX_DISPLAY_NAME_LENGTH = 50;
+export const MAX_BIO_LENGTH = 160;
+
+/** The page showing this User's Profile; the API serves the same path under /api. */
+export function profilePath(username: string): string {
+  return `/users/${encodeURIComponent(username)}`;
+}
+
+export async function fetchProfile(username: string): Promise<Profile> {
+  const { profile } = await api<{ profile: Profile }>(profilePath(username));
+  return profile;
+}
+
+export async function editProfile(username: string, edit: { displayName: string; bio: string }): Promise<Profile> {
+  const { profile } = await api<{ profile: Profile }>(profilePath(username), {
+    method: "PATCH",
+    body: edit,
+  });
+  return profile;
+}
