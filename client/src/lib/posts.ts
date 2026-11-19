@@ -1,4 +1,5 @@
 import { api } from "./api";
+import type { Comment } from "./comments";
 import { profilePath } from "./profiles";
 
 /** A Post, as the API returns it. */
@@ -8,6 +9,9 @@ export type Post = {
   /** ISO 8601. */
   createdAt: string;
   author: { username: string; displayName: string };
+  commentCount: number;
+  /** The newest 2 Comments, oldest first, for the Post's card; the Post page fetches them all. */
+  latestComments: Comment[];
 };
 
 /** One page of Posts, newest first; nextCursor fetches the page after it and is null on the last page. */

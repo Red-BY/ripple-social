@@ -1,5 +1,6 @@
 import path from "node:path";
 import express, { type ErrorRequestHandler, type Express } from "express";
+import { createCommentsRouter, createPostCommentsRouter } from "./comments/routes.js";
 import { createFollowingRouter, createFollowRequestsRouter } from "./follows/routes.js";
 import { createPassport } from "./auth/passport.js";
 import { requireUser } from "./auth/require-user.js";
@@ -59,7 +60,9 @@ export function createApp({
   app.use("/api/follow-requests", createFollowRequestsRouter());
   app.use("/api/following", createFollowingRouter());
   const contentRateLimit = createContentRateLimit(contentRateLimitPerWindow);
+  app.use("/api/posts/:postId/comments", createPostCommentsRouter({ contentRateLimit }));
   app.use("/api/posts", createPostsRouter({ contentRateLimit }));
+  app.use("/api/comments", createCommentsRouter());
   app.use("/api/feeds", createFeedsRouter());
 
   app.use("/api", (_req, res) => {

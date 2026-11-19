@@ -1,9 +1,13 @@
 import type { Prisma } from "../../generated/prisma/client.js";
+import { type Comment, commentSelect } from "../comments/comments.js";
 import { prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
 
 // client/src/lib/posts.ts mirrors this limit.
 const MAX_POST_TEXT_LENGTH = 280;
+
+/** How many of a Post's newest Comments its card shows. */
+const CARD_COMMENT_COUNT = 2;
 
 /** A Post as any signed-in User sees it. */
 export type Post = {
@@ -11,6 +15,9 @@ export type Post = {
   text: string;
   createdAt: Date;
   author: { username: string; displayName: string };
+  commentCount: number;
+  /** The newest CARD_COMMENT_COUNT Comments, oldest first, for the Post's card; the Post page fetches them all. */
+  latestComments: Comment[];
 };
 
 const postSelect = {
@@ -18,7 +25,15 @@ const postSelect = {
   text: true,
   createdAt: true,
   author: { select: { username: true, displayName: true } },
-} as const;
+  _count: { select: { comments: true } },
+  comments: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: CARD_COMMENT_COUNT, select: commentSelect },
+} as const satisfies Prisma.PostSelect;
+
+type SelectedPost = Prisma.PostGetPayload<{ select: typeof postSelect }>;
+
+function toPost({ _count, comments, ...post }: SelectedPost): Post {
+  return { ...post, commentCount: _count.comments, latestComments: comments.toReversed() };
+}
 
 export type PostCreateResult = { ok: true; post: Post } | { ok: false; message: string };
 
@@ -32,12 +47,13 @@ export async function createPost(authorId: string, input: { text: unknown }): Pr
     return { ok: false, message: "That Post isn't allowed. Please reword it." };
   }
   const post = await prisma.post.create({ data: { authorId, text }, select: postSelect });
-  return { ok: true, post };
+  return { ok: true, post: toPost(post) };
 }
 
 /** The Post with this id, or null if there is none. */
 export async function findPost(postId: string): Promise<Post | null> {
-  return prisma.post.findUnique({ where: { id: postId }, select: postSelect });
+  const post = await prisma.post.findUnique({ where: { id: postId }, select: postSelect });
+  return post && toPost(post);
 }
 
 export type PostDeleteResult = { ok: true } | { ok: false; reason: "not-found" | "not-author" };
@@ -106,7 +122,7 @@ async function pageOfPosts(where: Prisma.PostWhereInput, after: Cursor | null): 
   });
   const hasMore = posts.length > PAGE_SIZE;
   const page = posts.slice(0, PAGE_SIZE);
-  return { posts: page, nextCursor: hasMore ? encodeCursor(page.at(-1)!) : null };
+  return { posts: page.map(toPost), nextCursor: hasMore ? encodeCursor(page.at(-1)!) : null };
 }
 
 type Cursor = { createdAt: Date; id: string };

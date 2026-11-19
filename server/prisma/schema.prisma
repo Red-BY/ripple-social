@@ -24,6 +24,7 @@ model User {
   following Follow[] @relation("follower")
   followers Follow[] @relation("followee")
   posts     Post[]
+  comments  Comment[]
 
   outgoingFollowRequests FollowRequest[] @relation("requester")
   incomingFollowRequests FollowRequest[] @relation("recipient")
@@ -37,12 +38,32 @@ model Post {
   text      String
   createdAt DateTime @default(now())
 
-  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author   User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments Comment[]
 
   /// Serves a User's Posts newest first, keyset-paginated on (createdAt, id).
   @@index([authorId, createdAt(sort: Desc), id(sort: Desc)])
   /// Serves both Feeds, which merge many authors' Posts newest first.
   @@index([createdAt(sort: Desc), id(sort: Desc)])
+}
+
+/// Short text by a User on a Post; a Post's Comments form a flat list. Deletable by its author, never editable.
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String
+  authorId  String
+  /// Up to 280 characters.
+  text      String
+  createdAt DateTime @default(now())
+
+  /// Deleting a Post deletes its Comments.
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  /// Serves a Post's Comments in either order: all oldest first, or the latest 2 for its card.
+  @@index([postId, createdAt, id])
+  /// Serves the cascade when a User is deleted (the admin CLI can delete any User).
+  @@index([authorId])
 }
 
 /// The follower sees the followee's Posts in their Following Feed.

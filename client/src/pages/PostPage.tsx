@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { PostCard } from "@/components/PostCard";
+import { PostComments } from "@/components/PostComments";
 import { ApiError } from "@/lib/api";
 import { fetchPost, type Post } from "@/lib/posts";
 import { profilePath } from "@/lib/profiles";
 
 type State = { status: "loading" } | { status: "loaded"; post: Post } | { status: "error"; message: string };
 
-/** A single Post. */
+/** A single Post and all its Comments. */
 export function PostPage() {
   const { postId = "" } = useParams();
   const navigate = useNavigate();
@@ -36,10 +37,14 @@ export function PostPage() {
       {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
       {state.status === "error" && <p role="alert">{state.message}</p>}
       {state.status === "loaded" && (
-        <PostCard
-          post={state.post}
-          onDeleted={(post) => navigate(profilePath(post.author.username), { replace: true })}
-        />
+        <>
+          <PostCard
+            post={state.post}
+            showComments={false}
+            onDeleted={(post) => navigate(profilePath(post.author.username), { replace: true })}
+          />
+          <PostComments postId={state.post.id} />
+        </>
       )}
     </main>
   );

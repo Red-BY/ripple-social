@@ -2,20 +2,24 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
+import { CommentItem } from "@/components/CommentItem";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { deletePost, postPath, type Post } from "@/lib/posts";
 import { profilePath } from "@/lib/profiles";
+import { formatCommentCount } from "./comment-count";
 import { formatPostTime } from "./post-time";
 
 type PostCardProps = {
   post: Post;
   /** Called once the signed-in author has deleted this Post. */
   onDeleted: (post: Post) => void;
+  /** Show the comment count and latest Comments; off on the Post page, which lists every Comment itself. */
+  showComments?: boolean;
 };
 
-/** A Post with its author and time; the author can delete it. */
-export function PostCard({ post, onDeleted }: PostCardProps) {
+/** A Post with its author and time, comment count, and latest Comments; the author can delete it. */
+export function PostCard({ post, onDeleted, showComments = true }: PostCardProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,20 @@ export function PostCard({ post, onDeleted }: PostCardProps) {
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
+        )}
+        {showComments && (
+          <>
+            <Link to={postPath(post.id)} className="self-start text-sm text-muted-foreground hover:underline">
+              {formatCommentCount(post.commentCount)}
+            </Link>
+            {post.latestComments.length > 0 && (
+              <div className="mt-1 flex flex-col gap-2 border-l-2 pl-3">
+                {post.latestComments.map((comment) => (
+                  <CommentItem key={comment.id} comment={comment} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
     </article>
