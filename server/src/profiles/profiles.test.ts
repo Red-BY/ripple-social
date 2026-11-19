@@ -29,8 +29,21 @@ describe("GET /api/users/:username", () => {
         isGuest: false,
         followerCount: 0,
         followingCount: 0,
+        relationship: "none",
       },
     });
+  });
+
+  it("shows how the viewer stands towards the User: requested, following, or null on their own Profile", async () => {
+    const ada = await signedInAs("Ada");
+    const grace = await signedInAs("Grace");
+    await signedInAs("Alan");
+    await grace.post("/api/follow-requests").send({ username: "Alan" });
+    await follow("Grace", "Ada");
+
+    expect((await grace.get("/api/users/Alan")).body.profile.relationship).toBe("requested");
+    expect((await grace.get("/api/users/Ada")).body.profile.relationship).toBe("following");
+    expect((await ada.get("/api/users/Ada")).body.profile.relationship).toBeNull();
   });
 
   it("answers 404 for a Username no User has", async () => {
@@ -54,7 +67,7 @@ describe("GET /api/users/:username", () => {
     await signedInAs("Ada");
     const grace = await signedInAs("Grace");
     await signedInAs("Alan");
-    // No Follow endpoints yet: set the Follows up directly.
+    // Set up directly: quicker than a request and an accept per Follow.
     await follow("Grace", "Ada");
     await follow("Alan", "Ada");
     await follow("Ada", "Alan");

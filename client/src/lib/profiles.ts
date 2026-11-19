@@ -1,4 +1,5 @@
 import { api } from "./api";
+import type { Relationship } from "./follows";
 
 /** A User's Profile, as GET /api/users/:username returns it. */
 export type Profile = {
@@ -8,6 +9,8 @@ export type Profile = {
   isGuest: boolean;
   followerCount: number;
   followingCount: number;
+  /** How the signed-in User stands towards this User; null on their own Profile. */
+  relationship: Relationship | null;
 };
 
 /** Mirrors the limits in server/src/profiles/profiles.ts, so the form can stop overlong input before sending it. */

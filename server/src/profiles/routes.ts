@@ -1,12 +1,22 @@
 import { Router } from "express";
 import { listPostsBy } from "../posts/posts.js";
 import { findProfile, editProfile } from "./profiles.js";
+import { listUsers } from "./users-index.js";
 
 export function createProfilesRouter(): Router {
   const router = Router();
 
+  router.get("/", async (req, res) => {
+    const result = await listUsers(req.user!.id, { search: req.query.q, cursor: req.query.cursor });
+    if (!result.ok) {
+      res.status(400).json({ error: "That page cursor isn't valid." });
+      return;
+    }
+    res.json(result.page);
+  });
+
   router.get("/:username", async (req, res) => {
-    const profile = await findProfile(req.params.username);
+    const profile = await findProfile(req.params.username, req.user!.id);
     if (!profile) {
       res.status(404).json({ error: "No User has that Username." });
       return;

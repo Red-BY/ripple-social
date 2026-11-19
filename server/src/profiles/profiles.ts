@@ -1,3 +1,4 @@
+import { relationshipSelect, toRelationship, type Relationship } from "../follows/relationship.js";
 import { prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
 
@@ -9,13 +10,17 @@ export type Profile = {
   isGuest: boolean;
   followerCount: number;
   followingCount: number;
+  /** How the viewer stands towards this User; null on their own Profile. */
+  relationship: Relationship | null;
 };
 
-/** The Profile of the User with this Username (any letter case), or null if there is none. */
-export async function findProfile(username: string): Promise<Profile | null> {
+/** The Profile of the User with this Username (any letter case) as the viewer sees it, or null if there is none. */
+export async function findProfile(username: string, viewerId: string): Promise<Profile | null> {
   const user = await prisma.user.findUnique({
     where: { usernameLower: username.toLowerCase() },
     select: {
+      id: true,
+      ...relationshipSelect(viewerId),
       username: true,
       displayName: true,
       bio: true,
@@ -24,8 +29,13 @@ export async function findProfile(username: string): Promise<Profile | null> {
     },
   });
   if (!user) return null;
-  const { _count, ...fields } = user;
-  return { ...fields, followerCount: _count.followers, followingCount: _count.following };
+  const { id, _count, followers, incomingFollowRequests, ...fields } = user;
+  return {
+    ...fields,
+    followerCount: _count.followers,
+    followingCount: _count.following,
+    relationship: id === viewerId ? null : toRelationship({ followers, incomingFollowRequests }),
+  };
 }
 
 // client/src/lib/profiles.ts mirrors these limits.
@@ -63,5 +73,5 @@ export async function editProfile(
     data: edit,
     select: { username: true },
   });
-  return { ok: true, profile: (await findProfile(username))! };
+  return { ok: true, profile: (await findProfile(username, userId))! };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { PostCard } from "@/components/PostCard";
 import { ApiError } from "@/lib/api";
 import { fetchPost, type Post } from "@/lib/posts";
@@ -33,9 +33,6 @@ export function PostPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
-      <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
-        ← Home
-      </Link>
       {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
       {state.status === "error" && <p role="alert">{state.message}</p>}
       {state.status === "loaded" && (

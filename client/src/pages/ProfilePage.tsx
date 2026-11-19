@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
+import { FollowButton } from "@/components/FollowButton";
 import { ProfilePosts } from "@/components/ProfilePosts";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
+import type { Relationship } from "@/lib/follows";
 import { fetchProfile, type Profile } from "@/lib/profiles";
 
 type State = { status: "loading" } | { status: "loaded"; profile: Profile } | { status: "error"; message: string };
@@ -34,19 +36,38 @@ export function ProfilePage() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-10">
-      <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
-        ← Home
-      </Link>
       {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
       {state.status === "error" && <p role="alert">{state.message}</p>}
       {state.status === "loaded" && (
-        <ProfileDetails profile={state.profile} isOwn={state.profile.username === user?.username} />
+        <ProfileDetails
+          profile={state.profile}
+          isOwn={state.profile.username === user?.username}
+          onRelationshipChange={(relationship) =>
+            setState((previous) =>
+              previous.status === "loaded"
+                ? { ...previous, profile: withRelationship(previous.profile, relationship) }
+                : previous,
+            )
+          }
+        />
       )}
     </main>
   );
 }
 
-function ProfileDetails({ profile, isOwn }: { profile: Profile; isOwn: boolean }) {
+/** The Profile after the signed-in User's relationship to it changes; unfollowing drops a follower. */
+function withRelationship(profile: Profile, relationship: Relationship): Profile {
+  const unfollowed = profile.relationship === "following" && relationship !== "following";
+  return { ...profile, relationship, followerCount: profile.followerCount - (unfollowed ? 1 : 0) };
+}
+
+type ProfileDetailsProps = {
+  profile: Profile;
+  isOwn: boolean;
+  onRelationshipChange: (relationship: Relationship) => void;
+};
+
+function ProfileDetails({ profile, isOwn, onRelationshipChange }: ProfileDetailsProps) {
   return (
     <>
       <section className="flex flex-col gap-4 sm:flex-row sm:items-start">
@@ -61,6 +82,13 @@ function ProfileDetails({ profile, isOwn }: { profile: Profile; isOwn: boolean }
               <Button asChild variant="outline" size="sm">
                 <Link to="/profile/edit">Edit profile</Link>
               </Button>
+            )}
+            {profile.relationship && (
+              <FollowButton
+                username={profile.username}
+                relationship={profile.relationship}
+                onChange={onRelationshipChange}
+              />
             )}
           </div>
           {profile.bio && <p className="whitespace-pre-line break-words">{profile.bio}</p>}

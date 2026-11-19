@@ -1,0 +1,56 @@
+import { api } from "./api";
+
+/** How the signed-in User stands towards another User: no link, a pending Follow Request, or a Follow. */
+export type Relationship = "none" | "requested" | "following";
+
+/** A pending Follow Request, seen from one side: `user` is the other User in it. */
+export type PendingRequest = {
+  user: { username: string; displayName: string };
+  /** ISO 8601. */
+  createdAt: string;
+};
+
+const usernameSegment = (username: string) => encodeURIComponent(username);
+
+/** Ask to follow this User; afterwards the relationship is "requested". */
+export async function sendFollowRequest(username: string): Promise<void> {
+  await api("/follow-requests", { method: "POST", body: { username } });
+}
+
+/** Withdraw the pending request to this User. */
+export async function cancelFollowRequest(username: string): Promise<void> {
+  await api(`/follow-requests/outgoing/${usernameSegment(username)}`, { method: "DELETE" });
+}
+
+/** Accept this User's request to follow the signed-in User. */
+export async function acceptFollowRequest(username: string): Promise<void> {
+  await api(`/follow-requests/incoming/${usernameSegment(username)}/accept`, { method: "POST" });
+}
+
+/** Decline this User's request; they aren't told and may ask again. */
+export async function declineFollowRequest(username: string): Promise<void> {
+  await api(`/follow-requests/incoming/${usernameSegment(username)}`, { method: "DELETE" });
+}
+
+/** End the signed-in User's Follow of this User. */
+export async function unfollow(username: string): Promise<void> {
+  await api(`/following/${usernameSegment(username)}`, { method: "DELETE" });
+}
+
+/** Pending requests others sent the signed-in User, newest first. */
+export async function fetchIncomingRequests(): Promise<PendingRequest[]> {
+  const { requests } = await api<{ requests: PendingRequest[] }>("/follow-requests/incoming");
+  return requests;
+}
+
+/** Pending requests the signed-in User sent, newest first. */
+export async function fetchOutgoingRequests(): Promise<PendingRequest[]> {
+  const { requests } = await api<{ requests: PendingRequest[] }>("/follow-requests/outgoing");
+  return requests;
+}
+
+/** How many requests are waiting on the signed-in User; the navigation badge shows it. */
+export async function fetchIncomingRequestCount(): Promise<number> {
+  const { count } = await api<{ count: number }>("/follow-requests/incoming/count");
+  return count;
+}

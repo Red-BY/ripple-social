@@ -1,5 +1,6 @@
 import path from "node:path";
 import express, { type ErrorRequestHandler, type Express } from "express";
+import { createFollowingRouter, createFollowRequestsRouter } from "./follows/routes.js";
 import { createPassport } from "./auth/passport.js";
 import { requireUser } from "./auth/require-user.js";
 import { createAuthRouter } from "./auth/routes.js";
@@ -54,6 +55,8 @@ export function createApp({
   // Every API route registered below this line requires a signed-in User.
   app.use("/api", requireUser);
   app.use("/api/users", createProfilesRouter());
+  app.use("/api/follow-requests", createFollowRequestsRouter());
+  app.use("/api/following", createFollowingRouter());
   const contentRateLimit = createContentRateLimit(contentRateLimitPerWindow);
   app.use("/api/posts", createPostsRouter({ contentRateLimit }));
 
