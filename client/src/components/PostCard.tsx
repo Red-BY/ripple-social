@@ -18,24 +18,22 @@ type PostCardProps = {
   /** Called once the signed-in author has deleted this Post. */
   onDeleted: (post: Post) => void;
   /**
-   * Show the comment count and latest Comments, and open the Post on a click anywhere on the card;
-   * off on the Post page, which lists every Comment itself.
+   * The card is the Post page's own Post: it doesn't open the Post on a click, and leaves Likes, the comment count,
+   * and Comments to the rest of the page.
    */
-  showComments?: boolean;
+  onPostPage?: boolean;
 };
 
 /**
- * A Post with its author and time, text and image (or a note that it was removed), Likes, comment count, and latest Comments;
- * the author can delete it. Outside the Post page, clicking the card opens the Post.
+ * A Post with its author and time, text and image (or a note that it was removed); the author can delete it.
+ * Outside the Post page, it also shows Likes, comment count, and latest Comments, and clicking the card opens the Post.
  */
-export function PostCard({ post, onDeleted, showComments = true }: PostCardProps) {
+export function PostCard({ post, onDeleted, onPostPage = false }: PostCardProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const isOwn = post.author.username === user?.username;
-  // Off on the Post page, where the card is already the Post being shown.
-  const opensPost = showComments;
 
   async function handleDelete() {
     if (!window.confirm("Delete this Post? This can't be undone.")) return;
@@ -55,7 +53,7 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
    * Keyboard and screen reader users reach the Post through its time and Comments links instead.
    */
   function handleCardClick(event: MouseEvent<HTMLElement>) {
-    if (!opensPost || (event.button !== 0 && event.button !== 1)) return;
+    if (onPostPage || (event.button !== 0 && event.button !== 1)) return;
     // Ignore the card's own controls, and clicks that only bubbled here through React from a portal.
     if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
     if (event.target.closest("a, button")) return;
@@ -70,7 +68,7 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
     <article
       className={cn(
         "flex gap-3 border-b py-4 last:border-b-0",
-        opensPost && "-mx-3 cursor-pointer px-3 transition-colors hover:bg-muted/40",
+        !onPostPage && "-mx-3 cursor-pointer px-3 transition-colors hover:bg-muted/40",
       )}
       onClick={handleCardClick}
       onAuxClick={handleCardClick}
@@ -118,18 +116,18 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
             {error}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-x-4">
-          <LikeButton target={{ kind: "post", id: post.id }} initial={post} />
-          {showComments && (
+        {!onPostPage && (
+          <div className="flex flex-wrap items-center gap-x-4">
+            <LikeButton target={{ kind: "post", id: post.id }} initial={post} />
             <Button asChild variant="ghost" size="xs" className="text-muted-foreground">
               <Link to={postPath(post.id)}>
                 <MessageCircle />
                 {formatCommentCount(post.commentCount)}
               </Link>
             </Button>
-          )}
-        </div>
-        {showComments && post.latestComments.length > 0 && (
+          </div>
+        )}
+        {!onPostPage && post.latestComments.length > 0 && (
           <div className="mt-1 flex flex-col gap-2 border-l-2 pl-3">
             {post.latestComments.map((comment) => (
               <CommentItem key={comment.id} comment={comment} />

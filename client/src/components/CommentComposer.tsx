@@ -7,6 +7,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
 import { createComment, MAX_COMMENT_TEXT_LENGTH, type Comment } from "@/lib/comments";
 
+/** The id of the Comment composer's text box, so other parts of the Post page can move focus to it. */
+export const COMMENT_TEXT_ID = "comment-text";
+
 /** Where the signed-in User writes a Comment on a Post. */
 export function CommentComposer({ postId, onCommented }: { postId: string; onCommented: (comment: Comment) => void }) {
   const [text, setText] = useState("");
@@ -30,11 +33,11 @@ export function CommentComposer({ postId, onCommented }: { postId: string; onCom
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-      <Label htmlFor="comment-text" className="sr-only">
+      <Label htmlFor={COMMENT_TEXT_ID} className="sr-only">
         New Comment
       </Label>
       <Textarea
-        id="comment-text"
+        id={COMMENT_TEXT_ID}
         placeholder="Write a Comment…"
         value={text}
         onChange={(event) => setText(event.target.value)}
