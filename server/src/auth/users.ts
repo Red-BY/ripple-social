@@ -14,7 +14,7 @@ const publicUserFields = {
 
 export type PublicUser = { [Field in keyof typeof publicUserFields]: User[Field] };
 
-const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
+export const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 const MIN_PASSWORD_LENGTH = 8;
 /** bcrypt ignores everything past 72 bytes, so longer passwords would silently be truncated. */
 const MAX_PASSWORD_BYTES = 72;

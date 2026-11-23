@@ -66,6 +66,26 @@ describe("the image storage budget", () => {
     expect((await ada.get(`/api/posts/${older.id}`)).body.post).toMatchObject({ image: null, imageRemovedAt: expect.any(String) });
   });
 
+  it("never evicts a Post image that takes no storage, such as a seeded stock photo", async () => {
+    const ada = await signedInAs("Ada", 1);
+    // Older than every uploaded image, as seeded Post images are; seed.test.ts covers seeding itself.
+    const external = await prisma.image.create({
+      data: { providerId: "seed/post/1", url: "https://picsum.photos/seed/a/800/600", bytes: 0, kind: "post" },
+    });
+    const seededPost = await prisma.post.create({
+      data: { authorId: (await prisma.user.findFirstOrThrow()).id, text: "", imageId: external.id },
+    });
+    const older = await postImage(ada);
+
+    await postImage(ada);
+
+    expect((await ada.get(`/api/posts/${seededPost.id}`)).body.post).toMatchObject({
+      image: { url: external.url },
+      imageRemovedAt: null,
+    });
+    expect((await ada.get(`/api/posts/${older.id}`)).body.post).toMatchObject({ image: null, imageRemovedAt: expect.any(String) });
+  });
+
   it("refuses an upload that wouldn't fit even with every Post image evicted, evicting nothing", async () => {
     const ada = await signedInAs("Ada", 2);
     const post = await postImage(ada);

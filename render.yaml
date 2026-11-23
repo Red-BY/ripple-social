@@ -7,14 +7,15 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    # Seeding joins this chain once the seed script exists (#13).
+    # The seed fills only an empty database (no Users), so it is safe on every deploy.
     buildCommand: >-
       corepack enable &&
       pnpm install --frozen-lockfile --prod=false &&
       pnpm --filter client build &&
       cd server &&
       pnpm exec prisma generate &&
-      pnpm exec prisma migrate deploy
+      pnpm exec prisma migrate deploy &&
+      pnpm seed
     startCommand: cd server && pnpm start
     healthCheckPath: /api/health
     envVars:

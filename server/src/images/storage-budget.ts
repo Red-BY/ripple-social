@@ -16,7 +16,7 @@ const EVICTION_LOCK_KEY = 0x1a6e5;
 /**
  * Make room for a new image of this many bytes within the storage budget (ADR-0003), inside the transaction
  * that then writes the new Image row: if the stored images plus the new one would exceed the budget, evict the
- * oldest Post images, by any author, until it fits. An evicted Post keeps everything else and records when it
+ * oldest Post images, by any author, until it fits (skipping any that take no storage). An evicted Post keeps everything else and records when it
  * lost its image. Avatars count toward the budget but are never evicted.
  *
  * Holds a lock until the transaction ends, so the check and the new row are one step for concurrent uploads.
@@ -31,11 +31,12 @@ export async function makeRoomFor(tx: Prisma.TransactionClient, bytes: number, b
   if (excess <= 0) return [];
 
   // The oldest Post images, each with the bytes freed by evicting it and every older one, up to and
-  // including the first whose eviction covers the excess.
+  // including the first whose eviction covers the excess. Images that take no storage (seed data's
+  // stock photos) would free nothing, so they are never evicted.
   const toEvict = await tx.$queryRaw<{ id: string; providerId: string; freed: bigint }[]>`
     SELECT id, "providerId", freed FROM (
       SELECT id, "providerId", bytes, SUM(bytes) OVER (ORDER BY "createdAt", id) AS freed
-      FROM "Image" WHERE kind = 'post'
+      FROM "Image" WHERE kind = 'post' AND bytes > 0
     ) oldest_first
     WHERE freed - bytes < ${excess}
     ORDER BY freed`;

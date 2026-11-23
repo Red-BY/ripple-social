@@ -67,13 +67,14 @@ enum ImageKind {
 }
 
 /// An image file kept in image storage (Cloudinary), compressed before upload (ADR-0003).
+/// Seed data's Images are stock-photo URLs served from elsewhere instead (PRD S3).
 model Image {
   id         String    @id @default(uuid())
-  /// The storage provider's id for the file, needed to delete it.
+  /// The storage provider's id for the file, needed to delete it. "seed/…" for seed data: no stored file has it, so deleting removes nothing.
   providerId String    @unique
   /// Where the file is served from, as-is.
   url        String
-  /// The stored file's size, counted against the storage budget.
+  /// The stored file's size, counted against the storage budget. 0 for seed data, which takes no storage and so is never evicted.
   bytes      Int
   kind       ImageKind
   createdAt  DateTime  @default(now())

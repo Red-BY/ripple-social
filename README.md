@@ -28,12 +28,19 @@ pnpm install                          # also generates the Prisma client
 cp server/.env.example server/.env
 pnpm db:up                            # starts Postgres in Docker, creates `ripple` and `ripple_test`
 pnpm db:migrate                       # applies migrations to the dev database
+pnpm seed                             # fills the empty dev database with sample Users and content
 pnpm dev                              # client on http://localhost:5173, server on :8080
 ```
 
 In development, Vite proxies `/api/*` to the server, so the client calls the API on its own origin. Check that everything is connected at http://localhost:5173/api/health, which should return `{"ok":true}`.
 
 `pnpm db:down` stops the container; data persists in a Docker volume.
+
+### Seed data
+
+`pnpm seed` creates about 30 Faker Users with Profiles, Posts (some with images), Comments, Likes, Follows, and pending Follow Requests, spread over the last four weeks. A fixed Faker seed makes the data the same every time. It does nothing if the database has any User, so to reseed, empty the database first. Avatars and Post images are stock-photo URLs (Faker's portraits and Picsum), not uploads, so seeding never touches Cloudinary.
+
+Every seeded User's password is **`ripple-seed`**. To find a Username to sign in with, open the Users index as any User, or run `psql ripple -c 'SELECT username FROM "User"'`.
 
 ### Without Docker
 
@@ -51,6 +58,7 @@ Run from the repo root:
 | `pnpm build` | Production build of the client; type-check the server |
 | `pnpm db:up` / `pnpm db:down` | Start / stop Docker Postgres |
 | `pnpm db:migrate` | Apply committed migrations and regenerate the Prisma client |
+| `pnpm seed` | Fill a database with no Users with seed data (see above); otherwise do nothing |
 
 Creating a migration after editing `server/prisma/schema.prisma`:
 
@@ -68,7 +76,7 @@ Server tests are integration tests: supertest drives the Express app against a r
 
 One Render free web service (Frankfurt) runs Express, which serves `/api/*` and the built client, answering every other route with `index.html` so client-side routing works on reload. Postgres is on Neon. [`render.yaml`](render.yaml) is the Blueprint.
 
-Each deploy installs the workspace, builds the client, generates the Prisma client, and runs `prisma migrate deploy`. Render pulls the repo again on every push to `main`.
+Each deploy installs the workspace, builds the client, generates the Prisma client, runs `prisma migrate deploy`, then `pnpm seed`, which seeds only the first deploy's empty database. Render pulls the repo again on every push to `main`.
 
 Environment variables (set in the Render dashboard):
 

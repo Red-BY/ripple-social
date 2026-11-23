@@ -10,7 +10,8 @@
     "typecheck": "pnpm --filter server typecheck && pnpm --filter client typecheck",
     "db:up": "bash scripts/db-up.sh",
     "db:down": "bash scripts/db-down.sh",
-    "db:migrate": "pnpm --filter server migrate"
+    "db:migrate": "pnpm --filter server migrate",
+    "seed": "pnpm --filter server seed"
   },
   "packageManager": "pnpm@11.25.0",
   "engines": {
