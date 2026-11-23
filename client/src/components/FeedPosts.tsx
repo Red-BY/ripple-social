@@ -129,14 +129,19 @@ export function FeedPosts({ feed, justPosted, onJustPostedShown }: FeedPostsProp
   if (state.status === "loading") return <PostListSkeleton />;
   if (state.status === "error") {
     return (
-      <ErrorState message="Couldn't load this Feed." onRetry={retry} />
+      // Spaced like a Post below whatever heads the Feed (on the home page, the composer's line).
+      <div className="pt-4">
+        <ErrorState message="Couldn't load this Feed." onRetry={retry} />
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
       {state.posts.length === 0 ? (
-        <EmptyFeed feed={feed} />
+        <div className="pt-4">
+          <EmptyFeed feed={feed} />
+        </div>
       ) : (
         <div>
           {state.posts.map((post) => (

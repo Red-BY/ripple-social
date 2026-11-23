@@ -7,6 +7,8 @@ export type User = {
   displayName: string;
   bio: string;
   isGuest: boolean;
+  /** The uploaded avatar; null shows an initials avatar. */
+  avatarUrl: string | null;
 };
 
 type Credentials = { username: string; password: string };

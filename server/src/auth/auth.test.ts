@@ -17,7 +17,14 @@ describe("POST /api/auth/register", () => {
 
     expect(registered.status).toBe(201);
     expect(registered.body).toEqual({
-      user: { id: expect.any(String), username: "Ada_Lovelace", displayName: "Ada_Lovelace", bio: "", isGuest: false },
+      user: {
+        id: expect.any(String),
+        username: "Ada_Lovelace",
+        displayName: "Ada_Lovelace",
+        bio: "",
+        isGuest: false,
+        avatarUrl: null,
+      },
     });
     expect(JSON.stringify(registered.body)).not.toContain("analytical");
 

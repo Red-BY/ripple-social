@@ -48,6 +48,14 @@ describe("PUT /api/users/:username/avatar", () => {
     expect((await ada.get("/api/users/Ada")).body.profile.avatarUrl).toBe(response.body.profile.avatarUrl);
   });
 
+  it("shows the new avatar on the signed-in User", async () => {
+    const ada = await signedInAs("Ada");
+
+    const response = await uploadAvatar(ada, "Ada");
+
+    expect((await ada.get("/api/auth/me")).body.user.avatarUrl).toBe(response.body.profile.avatarUrl);
+  });
+
   it("replaces the previous avatar and deletes its image", async () => {
     const ada = await signedInAs("Ada");
     const first = (await uploadAvatar(ada, "Ada")).body.profile.avatarUrl;

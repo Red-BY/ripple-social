@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { prisma } from "../lib/prisma.js";
-import { isUniqueViolation, type PublicUser, publicUserFields } from "./users.js";
+import { isUniqueViolation, type PublicUser, publicUserFields, toPublicUser } from "./users.js";
 
 /** How many seeded Users a new Guest Follows, and how many others have asked to follow it. */
 const GUEST_FOLLOWS = 5;
@@ -32,7 +32,7 @@ export async function createGuest(): Promise<PublicUser> {
         await tx.followRequest.createMany({
           data: ids.slice(GUEST_FOLLOWS).map((requesterId) => ({ requesterId, recipientId: guest.id })),
         });
-        return guest;
+        return toPublicUser(guest);
       });
     } catch (error) {
       // A registered User may already hold this Username; generate another.

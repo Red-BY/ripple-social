@@ -1,18 +1,30 @@
 import bcrypt from "bcryptjs";
-import type { User } from "../../generated/prisma/client.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
 
-/** The User fields the API exposes. Never includes the password hash. */
+/** Selects what toPublicUser needs. Never includes the password hash. */
 export const publicUserFields = {
   id: true,
   username: true,
   displayName: true,
   bio: true,
   isGuest: true,
-} as const;
+  avatarImage: { select: { url: true } },
+} as const satisfies Prisma.UserSelect;
 
-export type PublicUser = { [Field in keyof typeof publicUserFields]: User[Field] };
+type SelectedPublicUser = Prisma.UserGetPayload<{ select: typeof publicUserFields }>;
+
+/** The signed-in User as the API exposes them. */
+export type PublicUser = Omit<SelectedPublicUser, "avatarImage"> & {
+  /** The uploaded avatar; null shows an initials avatar. */
+  avatarUrl: string | null;
+};
+
+/** The public view of a User selected with publicUserFields. */
+export function toPublicUser({ avatarImage, ...user }: SelectedPublicUser): PublicUser {
+  return { ...user, avatarUrl: avatarImage?.url ?? null };
+}
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 const MIN_PASSWORD_LENGTH = 8;
@@ -55,7 +67,7 @@ export async function registerUser(username: unknown, password: unknown): Promis
       data: { username, usernameLower, passwordHash, displayName: username },
       select: publicUserFields,
     });
-    return { ok: true, user };
+    return { ok: true, user: toPublicUser(user) };
   } catch (error) {
     if (isUniqueViolation(error)) {
       return { ok: false, reason: "taken", message: "That Username is already taken." };
@@ -73,7 +85,7 @@ export async function verifyCredentials(username: string, password: string): Pro
   const matches = await bcrypt.compare(password, found?.passwordHash ?? DUMMY_PASSWORD_HASH);
   if (!found?.passwordHash || !matches) return null;
   const { passwordHash: _passwordHash, ...user } = found;
-  return user;
+  return toPublicUser(user);
 }
 
 /** How long a Guest's session lasts, counted from when the Guest was created (ADR-0002). */
@@ -88,7 +100,7 @@ export async function findSessionUser(id: string): Promise<PublicUser | null> {
   if (!found) return null;
   const { createdAt, ...user } = found;
   if (user.isGuest && Date.now() - createdAt.getTime() > GUEST_SESSION_MS) return null;
-  return user;
+  return toPublicUser(user);
 }
 
 export function isUniqueViolation(error: unknown): boolean {
