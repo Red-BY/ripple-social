@@ -118,6 +118,7 @@ function generateRows(passwordHash: string, now: Date): SeedRows {
       username,
       usernameLower: username.toLowerCase(),
       passwordHash,
+      isSeeded: true,
       displayName: `${firstName} ${lastName}`,
       bio: faker.datatype.boolean(0.8) ? faker.person.bio() : "",
       avatarImageId,

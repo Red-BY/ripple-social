@@ -16,6 +16,8 @@ model User {
   /// Null for Guests, who have no password.
   passwordHash  String?
   isGuest       Boolean  @default(false)
+  /// Created by seed data (PRD S3); new Guests Follow and get Follow Requests from these Users only, never real ones.
+  isSeeded      Boolean  @default(false)
   displayName   String
   bio           String   @default("")
   /// The uploaded avatar; null shows an initials avatar. Replacing it deletes the old Image (app code removes the row and the stored file).

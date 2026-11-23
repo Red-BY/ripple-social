@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resetDatabase } from "../../test/reset-database.js";
 import { createApp } from "../app.js";
 import { prisma } from "../lib/prisma.js";
+import { seedDatabase } from "../seed/seed.js";
 import { GUEST_SESSION_MS } from "./users.js";
 
 beforeEach(resetDatabase);
@@ -30,29 +31,30 @@ describe("POST /api/auth/guest", () => {
     expect(first.body.user.username).not.toBe(second.body.user.username);
   });
 
-  it("Follows several registered Users and has a couple of incoming Follow Requests from others", async () => {
-    const registered = await createRegisteredUsers(10);
+  it("Follows several seeded Users and has a couple of incoming Follow Requests from others", async () => {
+    const seeded = await seedDatabase();
+    // People who registered themselves must never be signed up to Follow Guests or be Followed by one.
+    const realUsers = await createRegisteredUsers(20);
     const app = createApp();
-    // Another Guest exists, but must never be Followed by or ask to follow the new one.
     await request(app).post("/api/auth/guest");
     const agent = request.agent(app);
 
     const guest = (await agent.post("/api/auth/guest")).body.user;
 
-    // The Users index lists only registered Users, so these are all registered.
-    const followees = (await agent.get("/api/users")).body.users
-      .filter((user: { relationship: string }) => user.relationship === "following")
-      .map((user: { username: string }) => user.username);
+    const relationshipTo = async (username: string) =>
+      (await agent.get(`/api/users/${username}`)).body.profile.relationship;
+    const followees: string[] = [];
+    for (const username of seeded) if ((await relationshipTo(username)) === "following") followees.push(username);
     const requesters = (await agent.get("/api/follow-requests/incoming")).body.requests.map(
       (pending: { user: { username: string } }) => pending.user.username,
     );
     expect(followees).toHaveLength(5);
     expect(requesters).toHaveLength(2);
-    // Only registered Users: never the Guest itself or another Guest.
-    for (const username of [...followees, ...requesters]) expect(registered).toContain(username);
+    for (const username of requesters) expect(seeded).toContain(username);
     expect(requesters.filter((username: string) => followees.includes(username))).toEqual([]);
-    // As many Follows in all as Follows of Users in the index, which lists only registered Users: none is of a Guest.
+    // Every Follow is of a seeded User: none of a real User, the other Guest, or itself.
     expect((await agent.get(`/api/users/${guest.username}`)).body.profile.followingCount).toBe(5);
+    for (const username of realUsers) expect(await relationshipTo(username)).toBe("none");
   });
 
   it("refuses an IP that has already created its allowance of Guests this hour", async () => {
@@ -66,7 +68,7 @@ describe("POST /api/auth/guest", () => {
     expect(response.body.error).toMatch(/too many/i);
   });
 
-  it("still creates a Guest when there are no registered Users to wire it to", async () => {
+  it("still creates a Guest when there are no seeded Users to wire it to", async () => {
     const response = await request(createApp()).post("/api/auth/guest");
 
     expect(response.status).toBe(201);
@@ -165,8 +167,9 @@ describe("a Guest's content", () => {
 
 const DAY = GUEST_SESSION_MS;
 
+/** Registered Users who signed up themselves, rather than being seeded. */
 async function createRegisteredUsers(count: number): Promise<string[]> {
-  const usernames = Array.from({ length: count }, (_, index) => `user${index}`);
+  const usernames = Array.from({ length: count }, (_, index) => `real_user${index}`);
   await prisma.user.createMany({
     data: usernames.map((username) => ({
       username,
