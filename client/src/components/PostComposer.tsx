@@ -1,5 +1,7 @@
 import { ImagePlus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { CharacterRing } from "@/components/CharacterRing";
+import { isOverLimit } from "@/components/character-ring";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -50,7 +52,6 @@ export function PostComposer({ onPosted }: { onPosted: (post: Post) => void }) {
       <Textarea
         id="post-text"
         placeholder="What's happening?"
-        maxLength={MAX_POST_TEXT_LENGTH}
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
@@ -96,10 +97,8 @@ export function PostComposer({ onPosted }: { onPosted: (post: Post) => void }) {
           <ImagePlus />
           {image ? "Change image" : "Add image"}
         </Button>
-        <span className="ml-auto text-xs text-muted-foreground">
-          {text.length}/{MAX_POST_TEXT_LENGTH}
-        </span>
-        <Button type="submit" disabled={submitting || (text.trim() === "" && !image)}>
+        <CharacterRing text={text} max={MAX_POST_TEXT_LENGTH} className="ml-auto" />
+        <Button type="submit" disabled={submitting || (text.trim() === "" && !image) || isOverLimit(text, MAX_POST_TEXT_LENGTH)}>
           {submitting ? "Posting…" : "Post"}
         </Button>
       </div>

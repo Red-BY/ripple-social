@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { CharacterRing } from "@/components/CharacterRing";
+import { isOverLimit } from "@/components/character-ring";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,7 +36,6 @@ export function CommentComposer({ postId, onCommented }: { postId: string; onCom
       <Textarea
         id="comment-text"
         placeholder="Write a Comment…"
-        maxLength={MAX_COMMENT_TEXT_LENGTH}
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
@@ -44,10 +45,8 @@ export function CommentComposer({ postId, onCommented }: { postId: string; onCom
         </p>
       )}
       <div className="flex items-center justify-end gap-3">
-        <span className="text-xs text-muted-foreground">
-          {text.length}/{MAX_COMMENT_TEXT_LENGTH}
-        </span>
-        <Button type="submit" disabled={submitting || text.trim() === ""}>
+        <CharacterRing text={text} max={MAX_COMMENT_TEXT_LENGTH} />
+        <Button type="submit" disabled={submitting || text.trim() === "" || isOverLimit(text, MAX_COMMENT_TEXT_LENGTH)}>
           Comment
         </Button>
       </div>

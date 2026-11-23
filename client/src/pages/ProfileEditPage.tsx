@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { Link, useNavigate } from "react-router";
 import { useAuth, type User } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
+import { CharacterRing } from "@/components/CharacterRing";
+import { isOverLimit } from "@/components/character-ring";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -64,13 +66,10 @@ function ProfileEditForm({ user }: { user: User }) {
               <Label htmlFor="bio">Bio</Label>
               <Textarea
                 id="bio"
-                maxLength={MAX_BIO_LENGTH}
                 value={bio}
                 onChange={(event) => setBio(event.target.value)}
               />
-              <p className="text-right text-xs text-muted-foreground">
-                {bio.length}/{MAX_BIO_LENGTH}
-              </p>
+              <CharacterRing text={bio} max={MAX_BIO_LENGTH} className="self-end" />
             </div>
             {error && (
               <p role="alert" className="text-sm text-destructive">
@@ -82,7 +81,7 @@ function ProfileEditForm({ user }: { user: User }) {
             <Button asChild type="button" variant="ghost">
               <Link to={profilePath(user.username)}>Cancel</Link>
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting || isOverLimit(bio, MAX_BIO_LENGTH)}>
               Save
             </Button>
           </CardFooter>

@@ -1,6 +1,7 @@
 import { cn } from "cn";
-import { useState } from "react";
-import { Link } from "react-router";
+import { MessageCircle } from "lucide-react";
+import { useState, type MouseEvent } from "react";
+import { Link, useNavigate } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
 import { CommentItem } from "@/components/CommentItem";
@@ -16,16 +17,25 @@ type PostCardProps = {
   post: Post;
   /** Called once the signed-in author has deleted this Post. */
   onDeleted: (post: Post) => void;
-  /** Show the comment count and latest Comments; off on the Post page, which lists every Comment itself. */
+  /**
+   * Show the comment count and latest Comments, and open the Post on a click anywhere on the card;
+   * off on the Post page, which lists every Comment itself.
+   */
   showComments?: boolean;
 };
 
-/** A Post with its author and time, text and image (or a note that it was removed), Likes, comment count, and latest Comments; the author can delete it. */
+/**
+ * A Post with its author and time, text and image (or a note that it was removed), Likes, comment count, and latest Comments;
+ * the author can delete it. Outside the Post page, clicking the card opens the Post.
+ */
 export function PostCard({ post, onDeleted, showComments = true }: PostCardProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
   const isOwn = post.author.username === user?.username;
+  // Off on the Post page, where the card is already the Post being shown.
+  const opensPost = showComments;
 
   async function handleDelete() {
     if (!window.confirm("Delete this Post? This can't be undone.")) return;
@@ -40,8 +50,31 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
     }
   }
 
+  /**
+   * A click on the card away from its links and buttons opens the Post, in a new tab for Cmd/Ctrl- or middle-click.
+   * Keyboard and screen reader users reach the Post through its time and Comments links instead.
+   */
+  function handleCardClick(event: MouseEvent<HTMLElement>) {
+    if (!opensPost || (event.button !== 0 && event.button !== 1)) return;
+    // Ignore the card's own controls, and clicks that only bubbled here through React from a portal.
+    if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+    if (event.target.closest("a, button")) return;
+    // Selecting text isn't a click on the Post.
+    if (window.getSelection()?.toString()) return;
+    const path = postPath(post.id);
+    if (event.button === 1 || event.metaKey || event.ctrlKey) window.open(path, "_blank", "noopener");
+    else void navigate(path);
+  }
+
   return (
-    <article className="flex gap-3 border-b py-4 last:border-b-0">
+    <article
+      className={cn(
+        "flex gap-3 border-b py-4 last:border-b-0",
+        opensPost && "-mx-3 cursor-pointer px-3 transition-colors hover:bg-muted/40",
+      )}
+      onClick={handleCardClick}
+      onAuxClick={handleCardClick}
+    >
       <Link to={profilePath(post.author.username)} className="shrink-0">
         <Avatar displayName={post.author.displayName} src={post.author.avatarUrl} />
       </Link>
@@ -88,9 +121,12 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
         <div className="flex flex-wrap items-center gap-x-4">
           <LikeButton target={{ kind: "post", id: post.id }} initial={post} />
           {showComments && (
-            <Link to={postPath(post.id)} className="text-sm text-muted-foreground hover:underline">
-              {formatCommentCount(post.commentCount)}
-            </Link>
+            <Button asChild variant="ghost" size="xs" className="text-muted-foreground">
+              <Link to={postPath(post.id)}>
+                <MessageCircle />
+                {formatCommentCount(post.commentCount)}
+              </Link>
+            </Button>
           )}
         </div>
         {showComments && post.latestComments.length > 0 && (
