@@ -1,8 +1,9 @@
 import { cn } from "cn";
 import { Home, LogOut, UserRound, Users, UserPlus, Waves, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
+import { activeNavItem } from "@/components/active-nav-item";
 import { formatBadgeCount } from "@/components/badge-count";
 import { RequestCountProvider, useRequestCount } from "@/components/request-count";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ function Navigation() {
   const { user, signOut } = useAuth();
   const { count } = useRequestCount();
   const badge = formatBadgeCount(count);
+  const active = activeNavItem(useLocation().pathname, user!.username);
 
   return (
     <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
@@ -33,10 +35,11 @@ function Navigation() {
           <Waves className="size-5 text-primary" aria-hidden />
           Ripple
         </NavLink>
-        <NavItem to="/" end icon={Home} label="Home" />
-        <NavItem to="/users" icon={Users} label="Users" />
+        <NavItem to="/" active={active === "home"} icon={Home} label="Home" />
+        <NavItem to="/users" active={active === "users"} icon={Users} label="Users" />
         <NavItem
           to="/requests"
+          active={active === "requests"}
           icon={UserPlus}
           label="Requests"
           badge={
@@ -50,7 +53,7 @@ function Navigation() {
             )
           }
         />
-        <NavItem to={profilePath(user!.username)} icon={UserRound} label="Profile" />
+        <NavItem to={profilePath(user!.username)} active={active === "profile"} icon={UserRound} label="Profile" />
         <ThemeToggle className="text-muted-foreground" />
         <Button
           variant="ghost"
@@ -67,25 +70,23 @@ function Navigation() {
   );
 }
 
-type NavItemProps = { to: string; end?: boolean; icon: LucideIcon; label: string; badge?: ReactNode };
+type NavItemProps = { to: string; active: boolean; icon: LucideIcon; label: string; badge?: ReactNode };
 
-/** A nav link: just its icon on a phone, icon and label from `sm` up. */
-function NavItem({ to, end, icon: Icon, label, badge }: NavItemProps) {
+/** A nav link, highlighted when `active`: just its icon on a phone, icon and label from `sm` up. */
+function NavItem({ to, active, icon: Icon, label, badge }: NavItemProps) {
   return (
-    <NavLink
+    <Link
       to={to}
-      end={end}
       title={label}
-      className={({ isActive }) =>
-        cn(
-          "relative inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-md px-2 text-sm transition-colors hover:bg-accent sm:px-2.5",
-          isActive ? "font-semibold text-foreground" : "text-muted-foreground",
-        )
-      }
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "relative inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-md px-2 text-sm transition-colors hover:bg-accent sm:px-2.5",
+        active ? "font-semibold text-foreground" : "text-muted-foreground",
+      )}
     >
       <Icon className="size-5 sm:size-4" aria-hidden />
       <span className="sr-only sm:not-sr-only">{label}</span>
       {badge}
-    </NavLink>
+    </Link>
   );
 }
