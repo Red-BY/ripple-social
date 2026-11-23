@@ -91,6 +91,19 @@ describe("seedDatabase", () => {
     for (const post of withImages) expect(post.image.url).toMatch(/^https:\/\/picsum\.photos\//);
   });
 
+  it("gives stock-photo Post images the dimensions they are fetched at, so they load without layout shift", async () => {
+    const usernames = await seedDatabase({ now: NOW });
+    const posts = await allPosts(await signedInAs(usernames[0]!), usernames);
+
+    const images = posts.flatMap((post) => (post.image ? [post.image] : []));
+    expect(images.length).toBeGreaterThan(0);
+    for (const image of images) {
+      // Picsum URLs end in /width/height.
+      const [, width, height] = image.url.match(/\/(\d+)\/(\d+)(?:\?|$)/) ?? [];
+      expect({ width: image.width, height: image.height }).toEqual({ width: Number(width), height: Number(height) });
+    }
+  });
+
   it("adds Comments after each Post and Likes on Posts and Comments", async () => {
     const usernames = await seedDatabase({ now: NOW });
     const agent = await signedInAs(usernames[0]!);

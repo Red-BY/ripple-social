@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router";
 import { FeedPosts } from "@/components/FeedPosts";
+import { Page } from "@/components/Page";
 import { PostComposer } from "@/components/PostComposer";
 import { FEEDS, type Feed, type Post } from "@/lib/posts";
 import { cn } from "@/lib/utils";
@@ -25,9 +26,12 @@ export function HomePage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
-      <PostComposer onPosted={handlePosted} />
-      <div role="tablist" aria-label="Feeds" className="flex border-b">
+    <Page>
+      <h1 className="sr-only">Home</h1>
+      <div className="rounded-xl border bg-card p-3 shadow-xs">
+        <PostComposer onPosted={handlePosted} />
+      </div>
+      <div role="tablist" aria-label="Feeds" className="sticky top-14 z-[5] -mx-4 flex border-b bg-background/85 px-4 backdrop-blur">
         {FEEDS.map((tab) => (
           <button
             key={tab}
@@ -57,6 +61,6 @@ export function HomePage() {
           onJustPostedShown={clearJustPosted}
         />
       </section>
-    </main>
+    </Page>
   );
 }

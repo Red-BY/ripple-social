@@ -42,8 +42,8 @@ function ProfileEditForm({ user }: { user: User }) {
   }
 
   return (
-    <main className="flex justify-center px-4 py-10">
-      <Card className="w-full max-w-md">
+    <main className="flex justify-center px-4 py-6 sm:py-8">
+      <Card className="w-full max-w-lg">
         <CardHeader>
           <CardTitle className="text-2xl">Edit profile</CardTitle>
         </CardHeader>

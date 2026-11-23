@@ -79,6 +79,9 @@ model Image {
   /// The stored file's size, counted against the storage budget. 0 for seed data, which takes no storage and so is never evicted.
   bytes      Int
   kind       ImageKind
+  /// The stored file's size in pixels (one frame's, if animated), so the client can reserve its space before it loads. Null for images stored before these were recorded.
+  width      Int?
+  height     Int?
   createdAt  DateTime  @default(now())
 
   post     Post?

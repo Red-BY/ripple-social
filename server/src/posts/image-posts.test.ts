@@ -2,7 +2,7 @@ import sharp from "sharp";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeImageStorage } from "../../test/fake-image-storage.js";
-import { solidImage } from "../../test/images.js";
+import { animatedGif, solidImage } from "../../test/images.js";
 import { resetDatabase } from "../../test/reset-database.js";
 import { createApp } from "../app.js";
 import { prisma } from "../lib/prisma.js";
@@ -38,6 +38,20 @@ describe("POST /api/posts with an image", () => {
     const metadata = await sharp(stored.file).metadata();
     expect(metadata.format).toBe("webp");
     expect(metadata.width).toBe(1280);
+  });
+
+  it.each([
+    ["a landscape photo larger than 1280px", () => solidImage(3000, 2000, "jpeg"), "image/jpeg", { width: 1280, height: 853 }],
+    ["a small portrait PNG, kept at its size", () => solidImage(300, 400, "png"), "image/png", { width: 300, height: 400 }],
+    ["an animated GIF, measured per frame", () => animatedGif(2000, 1000, 3), "image/gif", { width: 1280, height: 640 }],
+  ])("answers the stored image's dimensions for %s, so the client can reserve its space", async (_case, make, contentType, size) => {
+    const ada = await signedInAs("Ada");
+
+    const response = await ada.post("/api/posts").attach("image", await make(), { filename: "upload", contentType });
+
+    expect(response.status).toBe(201);
+    expect(response.body.post.image).toEqual({ url: expect.any(String), ...size });
+    expect((await ada.get(`/api/posts/${response.body.post.id}`)).body.post.image).toEqual(response.body.post.image);
   });
 
   it("creates a Post that is just an image, with empty text", async () => {

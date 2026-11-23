@@ -204,7 +204,7 @@ Built with React, React Router, Tailwind, and shadcn/ui; responsive down to phon
 ### 9.3 Data model (conceptual)
 
 - **User**: username (+ lowercase unique), password hash (null for Guests), isGuest, isSeeded (seed data; the only Users a new Guest is wired to), display name, bio, avatar image, timestamps
-- **Image**: provider id, URL, byte size, kind (post | avatar), createdAt
+- **Image**: provider id, URL, byte size, kind (post | avatar), width and height (so the client reserves its space; unset for images stored before they were recorded), createdAt
 - **Post**: author, text?, image?, imageRemovedAt?, createdAt
 - **Comment**: Post, author, text, createdAt
 - **PostLike** / **CommentLike**: unique (User, target)

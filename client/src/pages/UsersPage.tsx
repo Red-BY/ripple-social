@@ -1,12 +1,14 @@
+import { Search, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import { Avatar } from "@/components/Avatar";
 import { FollowButton } from "@/components/FollowButton";
+import { Page } from "@/components/Page";
+import { EmptyState, ErrorState, UserListSkeleton } from "@/components/states";
+import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Relationship } from "@/lib/follows";
-import { profilePath } from "@/lib/profiles";
 import { fetchUsers, type UserSummary } from "@/lib/users";
+import { useRetry } from "@/lib/use-retry";
 
 type State =
   | { status: "loading" }
@@ -21,6 +23,7 @@ export function UsersPage() {
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [state, setState] = useState<State>({ status: "loading" });
+  const { attempt, retry } = useRetry(() => setState({ status: "loading" }));
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(input.trim()), SEARCH_DELAY_MS);
@@ -42,7 +45,7 @@ export function UsersPage() {
     return () => {
       current = false;
     };
-  }, [search]);
+  }, [search, attempt]);
 
   async function loadMore() {
     if (state.status !== "loaded" || !state.nextCursor) return;
@@ -69,38 +72,36 @@ export function UsersPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
-      <h1 className="text-2xl font-semibold">Users</h1>
-      <Input
-        type="search"
-        aria-label="Search by Username"
-        placeholder="Search by Username"
-        value={input}
-        onChange={(event) => setInput(event.target.value)}
-      />
-      {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
-      {state.status === "error" && <p role="alert">Couldn't load Users. Please try again.</p>}
+    <Page title="Users">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input
+          type="search"
+          aria-label="Search by Username"
+          placeholder="Search by Username"
+          className="pl-9"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+        />
+      </div>
+      {state.status === "loading" && <UserListSkeleton />}
+      {state.status === "error" && <ErrorState message="Couldn't load Users." onRetry={retry} />}
       {state.status === "loaded" && (
         <>
           {state.users.length === 0 ? (
-            <p className="text-muted-foreground">{search ? `No Users start with "${search}".` : "No other Users yet."}</p>
+            <EmptyState icon={search ? Search : UsersRound} title={search ? `No Users start with "${search}"` : "No other Users yet"}>
+              {search ? "Check the spelling, or try fewer letters." : "When others join Ripple, they'll be listed here."}
+            </EmptyState>
           ) : (
             <ul>
               {state.users.map((user) => (
-                <li key={user.username} className="flex items-center gap-3 border-b py-3 last:border-b-0">
-                  <Link to={profilePath(user.username)} className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar displayName={user.displayName} src={user.avatarUrl} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-semibold">{user.displayName}</span>
-                      <span className="block truncate text-sm text-muted-foreground">@{user.username}</span>
-                    </span>
-                  </Link>
+                <UserRow key={user.username} user={user}>
                   <FollowButton
                     username={user.username}
                     relationship={user.relationship}
                     onChange={(relationship) => setRelationship(user.username, relationship)}
                   />
-                </li>
+                </UserRow>
               ))}
             </ul>
           )}
@@ -116,6 +117,6 @@ export function UsersPage() {
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

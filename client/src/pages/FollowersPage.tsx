@@ -1,16 +1,20 @@
+import { UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
-import { Avatar } from "@/components/Avatar";
+import { Page } from "@/components/Page";
+import { EmptyState, ErrorState, UserListSkeleton } from "@/components/states";
+import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { fetchFollowers, removeFollower } from "@/lib/follows";
 import { profilePath } from "@/lib/profiles";
 import type { UserLabel } from "@/lib/users";
+import { useRetry } from "@/lib/use-retry";
 
 type State =
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; notFound: boolean }
   | { status: "loaded"; users: UserLabel[]; nextCursor: string | null; loadingMore: boolean; moreFailed: boolean };
 
 /** A User's followers, most recent first; on their own list, the signed-in User can remove a follower. */
@@ -19,6 +23,7 @@ export function FollowersPage() {
   const { user } = useAuth();
   const isOwn = username.toLowerCase() === user?.username.toLowerCase();
   const [state, setState] = useState<State>({ status: "loading" });
+  const { attempt, retry } = useRetry(() => setState({ status: "loading" }));
 
   useEffect(() => {
     let current = true;
@@ -30,16 +35,14 @@ export function FollowersPage() {
       )
       .catch((error: unknown) => {
         if (!current) return;
-        const message =
-          error instanceof ApiError && error.status === 404
-            ? `There's no User called @${username}.`
-            : "Couldn't load these followers. Please try again.";
-        setState({ status: "error", message });
+        const notFound = error instanceof ApiError && error.status === 404;
+        const message = notFound ? `There's no User called @${username}.` : "Couldn't load these followers.";
+        setState({ status: "error", message, notFound });
       });
     return () => {
       current = false;
     };
-  }, [username]);
+  }, [username, attempt]);
 
   async function loadMore() {
     if (state.status !== "loaded" || !state.nextCursor) return;
@@ -66,34 +69,30 @@ export function FollowersPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
-      <div>
-        <h1 className="text-2xl font-semibold">{isOwn ? "Your followers" : "Followers"}</h1>
-        <Link to={profilePath(username)} className="text-sm text-muted-foreground hover:underline">
+    <Page
+      title={isOwn ? "Your followers" : "Followers"}
+      subtitle={
+        <Link to={profilePath(username)} className="w-fit text-sm text-muted-foreground hover:underline">
           Back to @{username}
         </Link>
-      </div>
-      {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
-      {state.status === "error" && <p role="alert">{state.message}</p>}
+      }
+    >
+      {state.status === "loading" && <UserListSkeleton />}
+      {state.status === "error" && <ErrorState message={state.message} onRetry={state.notFound ? undefined : retry} />}
       {state.status === "loaded" && (
         <>
           {state.users.length === 0 ? (
-            <p className="text-muted-foreground">{isOwn ? "No one follows you yet." : `No one follows @${username} yet.`}</p>
+            <EmptyState icon={UsersRound} title={isOwn ? "No one follows you yet" : `No one follows @${username} yet`}>
+              {isOwn ? "Post something worth following, and people will find you." : null}
+            </EmptyState>
           ) : (
             <ul>
               {state.users.map((follower) => (
-                <li key={follower.username} className="flex items-center gap-3 border-b py-3 last:border-b-0">
-                  <Link to={profilePath(follower.username)} className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar displayName={follower.displayName} src={follower.avatarUrl} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-semibold">{follower.displayName}</span>
-                      <span className="block truncate text-sm text-muted-foreground">@{follower.username}</span>
-                    </span>
-                  </Link>
+                <UserRow key={follower.username} user={follower}>
                   {isOwn && (
                     <RemoveFollowerButton username={follower.username} onRemoved={() => dropFollower(follower.username)} />
                   )}
-                </li>
+                </UserRow>
               ))}
             </ul>
           )}
@@ -109,7 +108,7 @@ export function FollowersPage() {
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }
 

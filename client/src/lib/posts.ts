@@ -9,7 +9,7 @@ export type Post = LikeState & {
   id: string;
   /** Empty when the Post is just an image. */
   text: string;
-  image: { url: string } | null;
+  image: PostImage | null;
   /** ISO 8601; set once the Post's image was removed to free up space, null if it never was. */
   imageRemovedAt: string | null;
   /** ISO 8601. */
@@ -19,6 +19,9 @@ export type Post = LikeState & {
   /** The newest 2 Comments, oldest first, for the Post's card; the Post page fetches them all. */
   latestComments: Comment[];
 };
+
+/** A Post's image; width and height are the stored file's, in pixels, or null for an image stored before they were recorded. */
+export type PostImage = { url: string; width: number | null; height: number | null };
 
 /** One page of Posts, newest first; nextCursor fetches the page after it and is null on the last page. */
 export type PagedPosts = { posts: Post[]; nextCursor: string | null };

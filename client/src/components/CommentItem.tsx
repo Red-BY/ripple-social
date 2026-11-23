@@ -37,7 +37,7 @@ export function CommentItem({ comment, onDeleted }: CommentItemProps) {
   return (
     <div className="flex flex-col gap-0.5 text-sm">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <Link to={profilePath(comment.author.username)} className="font-semibold hover:underline">
+        <Link to={profilePath(comment.author.username)} className="min-w-0 font-semibold [overflow-wrap:anywhere] hover:underline">
           {comment.author.displayName}
         </Link>
         <span className="text-muted-foreground">@{comment.author.username}</span>

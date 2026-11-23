@@ -50,3 +50,9 @@ export async function compressImage(input: Buffer, kind: ImageKind): Promise<Buf
     throw new UnreadableImageError();
   }
 }
+
+/** A compressed image's size in pixels; for an animated image, one frame's. */
+export async function imageSize(file: Buffer): Promise<{ width: number; height: number }> {
+  const { width, height, pageHeight } = await sharp(file).metadata();
+  return { width, height: pageHeight ?? height };
+}

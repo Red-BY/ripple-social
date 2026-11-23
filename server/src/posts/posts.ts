@@ -21,7 +21,8 @@ export type Post = LikeState & {
   id: string;
   /** Empty when the Post is just an image. */
   text: string;
-  image: { url: string } | null;
+  /** width and height are the stored file's, in pixels; null for an image stored before they were recorded. */
+  image: { url: string; width: number | null; height: number | null } | null;
   /** When the Post's image was evicted to free up space (ADR-0003); null if it never was. */
   imageRemovedAt: Date | null;
   createdAt: Date;
@@ -36,7 +37,7 @@ function postSelect(viewerId: string) {
   return {
     id: true,
     text: true,
-    image: { select: { url: true } },
+    image: { select: { url: true, width: true, height: true } },
     imageRemovedAt: true,
     createdAt: true,
     author: { select: userLabelSelect },

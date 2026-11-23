@@ -109,7 +109,7 @@ function generateRows(passwordHash: string, now: Date): SeedRows {
       while (takenPortraits.has(url));
       takenPortraits.add(url);
       avatarImageId = faker.string.uuid();
-      rows.images.push(externalImage(avatarImageId, url, "avatar", joinedAt));
+      rows.images.push(externalImage(avatarImageId, url, "avatar", joinedAt, { width: 512, height: 512 }));
     }
 
     const userId = faker.string.uuid();
@@ -134,7 +134,13 @@ function generateRows(passwordHash: string, now: Date): SeedRows {
         imageId = faker.string.uuid();
         const [width, height] = faker.helpers.arrayElement([[1200, 800], [800, 1000], [1000, 1000]]);
         rows.images.push(
-          externalImage(imageId, faker.image.urlPicsumPhotos({ width, height, grayscale: false, blur: 0 }), "post", createdAt),
+          externalImage(
+            imageId,
+            faker.image.urlPicsumPhotos({ width, height, grayscale: false, blur: 0 }),
+            "post",
+            createdAt,
+            { width, height },
+          ),
         );
         text = faker.datatype.boolean(IMAGE_ONLY_SHARE) ? "" : imageCaption(faker);
       } else {
@@ -189,8 +195,14 @@ function generateRows(passwordHash: string, now: Date): SeedRows {
  * An Image row for a stock photo served from elsewhere (PRD S3): it takes no room in image storage, so
  * it records 0 bytes, and its "seed/" provider id matches no stored file, so deleting it removes nothing.
  */
-function externalImage(id: string, url: string, kind: ImageKind, createdAt: Date): Prisma.ImageCreateManyInput {
-  return { id, providerId: `seed/${kind}/${id}`, url, bytes: 0, kind, createdAt };
+function externalImage(
+  id: string,
+  url: string,
+  kind: ImageKind,
+  createdAt: Date,
+  size: { width: number; height: number },
+): Prisma.ImageCreateManyInput {
+  return { id, providerId: `seed/${kind}/${id}`, url, bytes: 0, kind, createdAt, ...size };
 }
 
 /** Fit Faker's username to the Username rules, unique case-insensitively. */

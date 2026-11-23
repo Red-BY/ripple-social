@@ -3,18 +3,26 @@ import { Link, useParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
 import { FollowButton } from "@/components/FollowButton";
+import { Page } from "@/components/Page";
 import { ProfilePosts } from "@/components/ProfilePosts";
+import { ErrorState, PostListSkeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import type { Relationship } from "@/lib/follows";
 import { fetchProfile, followersPath, type Profile } from "@/lib/profiles";
+import { useRetry } from "@/lib/use-retry";
 
-type State = { status: "loading" } | { status: "loaded"; profile: Profile } | { status: "error"; message: string };
+type State =
+  | { status: "loading" }
+  | { status: "loaded"; profile: Profile }
+  | { status: "error"; message: string; notFound: boolean };
 
 export function ProfilePage() {
   const { username = "" } = useParams();
   const { user } = useAuth();
   const [state, setState] = useState<State>({ status: "loading" });
+  const { attempt, retry } = useRetry(() => setState({ status: "loading" }));
 
   useEffect(() => {
     let current = true;
@@ -23,21 +31,19 @@ export function ProfilePage() {
       .then((profile) => current && setState({ status: "loaded", profile }))
       .catch((error: unknown) => {
         if (!current) return;
-        const message =
-          error instanceof ApiError && error.status === 404
-            ? `There's no User called @${username}.`
-            : "Couldn't load this Profile. Please try again.";
-        setState({ status: "error", message });
+        const notFound = error instanceof ApiError && error.status === 404;
+        const message = notFound ? `There's no User called @${username}.` : "Couldn't load this Profile.";
+        setState({ status: "error", message, notFound });
       });
     return () => {
       current = false;
     };
-  }, [username]);
+  }, [username, attempt]);
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-10">
-      {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
-      {state.status === "error" && <p role="alert">{state.message}</p>}
+    <Page className="gap-8">
+      {state.status === "loading" && <ProfileSkeleton />}
+      {state.status === "error" && <ErrorState message={state.message} onRetry={state.notFound ? undefined : retry} />}
       {state.status === "loaded" && (
         <ProfileDetails
           profile={state.profile}
@@ -51,7 +57,24 @@ export function ProfilePage() {
           }
         />
       )}
-    </main>
+    </Page>
+  );
+}
+
+function ProfileSkeleton() {
+  return (
+    <>
+      <div role="status" aria-label="Loading Profile" className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        <Skeleton className="size-24 shrink-0 rounded-full" />
+        <div className="flex flex-1 flex-col gap-3 pt-1">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-4 w-full max-w-sm" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+      </div>
+      <PostListSkeleton count={2} />
+    </>
   );
 }
 
@@ -75,7 +98,7 @@ function ProfileDetails({ profile, isOwn, onRelationshipChange }: ProfileDetails
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-2xl font-semibold break-words">{profile.displayName}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight break-words">{profile.displayName}</h1>
               <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
                 @{profile.username}
                 {profile.isGuest && (

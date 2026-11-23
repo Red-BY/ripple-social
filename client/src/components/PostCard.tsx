@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
@@ -6,7 +7,7 @@ import { CommentItem } from "@/components/CommentItem";
 import { LikeButton } from "@/components/LikeButton";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { deletePost, postPath, type Post } from "@/lib/posts";
+import { deletePost, postPath, type Post, type PostImage } from "@/lib/posts";
 import { profilePath } from "@/lib/profiles";
 import { formatCommentCount } from "./comment-count";
 import { formatPostTime } from "./post-time";
@@ -46,7 +47,7 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <Link to={profilePath(post.author.username)} className="font-semibold hover:underline">
+          <Link to={profilePath(post.author.username)} className="min-w-0 font-semibold [overflow-wrap:anywhere] hover:underline">
             {post.author.displayName}
           </Link>
           <span className="text-muted-foreground">@{post.author.username}</span>
@@ -72,12 +73,7 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
         </header>
         {post.text && <p className="whitespace-pre-line break-words">{post.text}</p>}
         {post.image && (
-          <img
-            src={post.image.url}
-            alt={post.text ? "" : `Image posted by ${post.author.displayName}`}
-            loading="lazy"
-            className="mt-1 max-h-[32rem] w-fit max-w-full rounded-md border object-contain"
-          />
+          <PostImageView image={post.image} alt={post.text ? "" : `Image posted by ${post.author.displayName}`} />
         )}
         {post.imageRemovedAt && (
           <p className="mt-1 w-fit rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
@@ -106,5 +102,36 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
         )}
       </div>
     </article>
+  );
+}
+
+/** The tallest a Post image is shown, in rem. */
+const MAX_IMAGE_HEIGHT_REM = 32;
+
+/**
+ * A Post's image in a box sized before it loads, so the Feed doesn't jump: from its stored dimensions,
+ * no wider than the card, its own width, or what fits the height cap; without them, a fixed 16:9 frame.
+ */
+function PostImageView({ image, alt }: { image: PostImage; alt: string }) {
+  const { url, width, height } = image;
+  const sized = width !== null && height !== null && width > 0 && height > 0;
+  return (
+    <img
+      src={url}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      width={sized ? width : undefined}
+      height={sized ? height : undefined}
+      style={
+        sized
+          ? { aspectRatio: `${width} / ${height}`, width: `min(100%, ${width}px, ${(MAX_IMAGE_HEIGHT_REM * width) / height}rem)` }
+          : undefined
+      }
+      className={cn(
+        "mt-1 h-auto rounded-lg border bg-muted",
+        sized ? "object-cover" : "aspect-video w-full object-contain",
+      )}
+    />
   );
 }

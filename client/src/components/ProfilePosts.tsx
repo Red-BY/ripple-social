@@ -1,8 +1,11 @@
+import { PenLine } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PostCard } from "@/components/PostCard";
 import { PostComposer } from "@/components/PostComposer";
+import { EmptyState, ErrorState, PostListSkeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { fetchPostsBy, type Post } from "@/lib/posts";
+import { useRetry } from "@/lib/use-retry";
 
 type State =
   | { status: "loading" }
@@ -12,6 +15,7 @@ type State =
 /** A User's Posts, newest first, a page at a time; on the signed-in User's own Profile, with a composer. */
 export function ProfilePosts({ username, isOwn }: { username: string; isOwn: boolean }) {
   const [state, setState] = useState<State>({ status: "loading" });
+  const { attempt, retry } = useRetry(() => setState({ status: "loading" }));
 
   useEffect(() => {
     let current = true;
@@ -27,7 +31,7 @@ export function ProfilePosts({ username, isOwn }: { username: string; isOwn: boo
     return () => {
       current = false;
     };
-  }, [username]);
+  }, [username, attempt]);
 
   async function loadMore() {
     if (state.status !== "loaded" || !state.nextCursor) return;
@@ -58,12 +62,14 @@ export function ProfilePosts({ username, isOwn }: { username: string; isOwn: boo
     <section className="flex flex-col gap-4">
       <h2 className="text-lg font-semibold">Posts</h2>
       {isOwn && state.status === "loaded" && <PostComposer onPosted={(post) => updatePosts((posts) => [post, ...posts])} />}
-      {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
-      {state.status === "error" && <p role="alert">Couldn't load these Posts. Please try again.</p>}
+      {state.status === "loading" && <PostListSkeleton count={2} />}
+      {state.status === "error" && <ErrorState message="Couldn't load these Posts." onRetry={retry} />}
       {state.status === "loaded" && (
         <>
           {state.posts.length === 0 ? (
-            <p className="text-muted-foreground">No Posts yet.</p>
+            <EmptyState icon={PenLine} title={isOwn ? "You haven't posted yet" : "No Posts yet"}>
+              {isOwn ? "Write your first Post above." : `When @${username} posts, it'll show up here.`}
+            </EmptyState>
           ) : (
             <div>
               {state.posts.map((post) => (

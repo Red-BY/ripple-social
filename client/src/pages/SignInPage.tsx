@@ -1,3 +1,4 @@
+import { Waves } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
@@ -5,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FullPageSpinner } from "@/components/states";
 import { ApiError } from "@/lib/api";
+import { ThemeToggle } from "@/theme/ThemeToggle";
 
 type Mode = "sign-in" | "register";
 
@@ -18,7 +21,7 @@ export function SignInPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (user === undefined) return null;
+  if (user === undefined) return <FullPageSpinner />;
   if (user) {
     const from = (location.state as { from?: string } | null)?.from ?? "/";
     return <Navigate to={from} replace />;
@@ -49,10 +52,14 @@ export function SignInPage() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center px-4 py-10">
+    <main className="relative flex min-h-svh items-center justify-center bg-gradient-to-b from-primary/10 to-background px-4 py-10">
+      <ThemeToggle className="absolute top-3 right-3 text-muted-foreground" />
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-2xl">Ripple</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-2xl">
+            <Waves className="size-6 text-primary" aria-hidden />
+            Ripple
+          </CardTitle>
           <CardDescription>{isRegister ? "Register to join Ripple." : "Sign in to continue."}</CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
