@@ -71,7 +71,7 @@ function ProfileDetails({ profile, isOwn, onRelationshipChange }: ProfileDetails
   return (
     <>
       <section className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <Avatar displayName={profile.displayName} className="size-24 text-3xl" />
+        <Avatar displayName={profile.displayName} src={profile.avatarUrl} className="size-24 text-3xl" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">

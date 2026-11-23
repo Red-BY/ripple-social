@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma.js";
+import { toUserLabel, type UserLabel, userLabelSelect } from "../profiles/user-label.js";
 
 function findUserId(username: string) {
   return prisma.user.findUnique({ where: { usernameLower: username.toLowerCase() }, select: { id: true } });
@@ -29,9 +30,9 @@ export async function sendFollowRequest(requesterId: string, username: unknown):
 }
 
 /** A pending Follow Request, seen from one side: `user` is the other User in it. */
-export type PendingRequest = { user: { username: string; displayName: string }; createdAt: Date };
+export type PendingRequest = { user: UserLabel; createdAt: Date };
 
-const otherUser = { select: { username: true, displayName: true } } as const;
+const otherUser = { select: userLabelSelect } as const;
 
 /** The pending requests others sent the User with this id, newest first. */
 export async function listIncomingRequests(recipientId: string): Promise<PendingRequest[]> {
@@ -40,7 +41,7 @@ export async function listIncomingRequests(recipientId: string): Promise<Pending
     orderBy: { createdAt: "desc" },
     select: { createdAt: true, requester: otherUser },
   });
-  return requests.map(({ requester, createdAt }) => ({ user: requester, createdAt }));
+  return requests.map(({ requester, createdAt }) => ({ user: toUserLabel(requester), createdAt }));
 }
 
 /** How many pending requests others sent the User with this id. */
@@ -55,7 +56,7 @@ export async function listOutgoingRequests(requesterId: string): Promise<Pending
     orderBy: { createdAt: "desc" },
     select: { createdAt: true, recipient: otherUser },
   });
-  return requests.map(({ recipient, createdAt }) => ({ user: recipient, createdAt }));
+  return requests.map(({ recipient, createdAt }) => ({ user: toUserLabel(recipient), createdAt }));
 }
 
 /** Withdraw the request the User with this id sent to the User with this Username; false if there was none. */

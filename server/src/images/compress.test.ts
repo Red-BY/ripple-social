@@ -54,3 +54,28 @@ describe("compressImage for a Post", () => {
     await expect(compressImage(input, "post")).rejects.toBeInstanceOf(UnreadableImageError);
   });
 });
+
+describe("compressImage for an avatar", () => {
+  it("cover-crops a landscape photo to 400×400 WebP", async () => {
+    const output = await compressImage(await solidImage(1200, 800, "jpeg"), "avatar");
+
+    const metadata = await sharp(output).metadata();
+    expect(metadata.format).toBe("webp");
+    expect([metadata.width, metadata.height]).toEqual([400, 400]);
+  });
+
+  it("brings a small image up to 400×400 too, so every avatar is the same size", async () => {
+    const output = await compressImage(await solidImage(100, 150, "png"), "avatar");
+
+    const metadata = await sharp(output).metadata();
+    expect([metadata.width, metadata.height]).toEqual([400, 400]);
+  });
+
+  it("crops every frame of an animated GIF to 400×400", async () => {
+    const output = await compressImage(await animatedGif(800, 400, 2), "avatar");
+
+    const metadata = await sharp(output, { animated: true }).metadata();
+    expect(metadata.pages).toBe(2);
+    expect([metadata.width, metadata.pageHeight]).toEqual([400, 400]);
+  });
+});

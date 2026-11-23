@@ -18,8 +18,12 @@ model User {
   isGuest       Boolean  @default(false)
   displayName   String
   bio           String   @default("")
+  /// The uploaded avatar; null shows an initials avatar. Replacing it deletes the old Image (app code removes the row and the stored file).
+  avatarImageId String?  @unique
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  avatarImage Image? @relation(fields: [avatarImageId], references: [id], onDelete: SetNull)
 
   following Follow[]  @relation("follower")
   followers Follow[]  @relation("followee")
@@ -74,7 +78,8 @@ model Image {
   kind       ImageKind
   createdAt  DateTime  @default(now())
 
-  post Post?
+  post     Post?
+  avatarOf User?
 
   /// Serves eviction, which removes the oldest Post images first.
   @@index([kind, createdAt, id])

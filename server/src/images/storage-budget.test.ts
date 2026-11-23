@@ -54,7 +54,7 @@ describe("the image storage budget", () => {
 
   it("never evicts an avatar, even when it is the oldest image", async () => {
     const ada = await signedInAs("Ada", 2);
-    // No endpoint stores avatars yet, so record one as the avatar upload will.
+    // Recorded directly, older than the Post image; avatars.test.ts covers the upload endpoint.
     const avatar = await prisma.image.create({
       data: { providerId: "avatar/1", url: "https://images.test/avatar/1.webp", bytes: storedBytes, kind: "avatar" },
     });

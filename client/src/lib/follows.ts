@@ -1,11 +1,12 @@
 import { api } from "./api";
+import type { UserLabel } from "./users";
 
 /** How the signed-in User stands towards another User: no link, a pending Follow Request, or a Follow. */
 export type Relationship = "none" | "requested" | "following";
 
 /** A pending Follow Request, seen from one side: `user` is the other User in it. */
 export type PendingRequest = {
-  user: { username: string; displayName: string };
+  user: UserLabel;
   /** ISO 8601. */
   createdAt: string;
 };

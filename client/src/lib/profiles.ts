@@ -1,10 +1,9 @@
 import { api } from "./api";
 import type { Relationship } from "./follows";
+import type { UserLabel } from "./users";
 
 /** A User's Profile, as GET /api/users/:username returns it. */
-export type Profile = {
-  username: string;
-  displayName: string;
+export type Profile = UserLabel & {
   bio: string;
   isGuest: boolean;
   followerCount: number;
@@ -32,5 +31,13 @@ export async function editProfile(username: string, edit: { displayName: string;
     method: "PATCH",
     body: edit,
   });
+  return profile;
+}
+
+/** Replace this User's avatar with the image file; the server crops it to a 400×400 square. */
+export async function uploadAvatar(username: string, image: File): Promise<Profile> {
+  const form = new FormData();
+  form.append("image", image);
+  const { profile } = await api<{ profile: Profile }>(`${profilePath(username)}/avatar`, { method: "PUT", body: form });
   return profile;
 }

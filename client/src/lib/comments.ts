@@ -1,6 +1,7 @@
 import { api } from "./api";
 import type { LikeState } from "./likes";
 import { postPath } from "./posts";
+import type { UserLabel } from "./users";
 
 /** A Comment, as the API returns it; likedByMe is from the signed-in User's side. */
 export type Comment = LikeState & {
@@ -9,7 +10,7 @@ export type Comment = LikeState & {
   text: string;
   /** ISO 8601. */
   createdAt: string;
-  author: { username: string; displayName: string };
+  author: UserLabel;
 };
 
 /** Mirrors the limit in server/src/comments/comments.ts, so the composer can stop overlong input before sending it. */

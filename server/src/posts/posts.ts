@@ -7,6 +7,7 @@ import { makeRoomFor, StorageFullError } from "../images/storage-budget.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { isRecordNotFound, prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
+import { toUserLabel, type UserLabel, userLabelSelect } from "../profiles/user-label.js";
 
 // client/src/lib/posts.ts mirrors this limit.
 const MAX_POST_TEXT_LENGTH = 280;
@@ -23,7 +24,7 @@ export type Post = LikeState & {
   /** When the Post's image was evicted to free up space (ADR-0003); null if it never was. */
   imageRemovedAt: Date | null;
   createdAt: Date;
-  author: { username: string; displayName: string };
+  author: UserLabel;
   commentCount: number;
   /** The newest CARD_COMMENT_COUNT Comments, oldest first, for the Post's card; the Post page fetches them all. */
   latestComments: Comment[];
@@ -37,7 +38,7 @@ function postSelect(viewerId: string) {
     image: { select: { url: true } },
     imageRemovedAt: true,
     createdAt: true,
-    author: { select: { username: true, displayName: true } },
+    author: { select: userLabelSelect },
     ...likeStateSelect(viewerId),
     // Overrides likeStateSelect's _count, adding the comment count to the like count.
     _count: { select: { comments: true, likes: true } },
@@ -51,9 +52,10 @@ function postSelect(viewerId: string) {
 
 type SelectedPost = Prisma.PostGetPayload<{ select: ReturnType<typeof postSelect> }>;
 
-function toPost({ _count, comments, likes, ...post }: SelectedPost): Post {
+function toPost({ _count, comments, likes, author, ...post }: SelectedPost): Post {
   return {
     ...post,
+    author: toUserLabel(author),
     ...toLikeState({ _count, likes }),
     commentCount: _count.comments,
     latestComments: comments.toReversed().map(toComment),
@@ -87,26 +89,27 @@ export async function createPost(
     throw error;
   }
 
-  let evicted: string[] = [];
+  let committed: { post: SelectedPost; evicted: string[] };
   try {
-    const post = await prisma.$transaction(async (tx) => {
+    committed = await prisma.$transaction(async (tx) => {
       // The new file is already stored, so nothing is evicted unless its Post is saved too (ADR-0003).
-      if (image) evicted = await makeRoomFor(tx, image.bytes, images.budgetBytes);
-      return tx.post.create({
+      const evicted = image ? await makeRoomFor(tx, image.bytes, images.budgetBytes) : [];
+      const post = await tx.post.create({
         data: { author: { connect: { id: authorId } }, text, ...(image && { image: { create: image } }) },
         select: postSelect(authorId),
       });
+      return { post, evicted };
     });
-    return { ok: true, post: toPost(post) };
   } catch (error) {
-    // Don't leave a stored file that no row points at.
+    // Nothing committed, so no file was evicted; don't leave a stored file that no row points at.
     if (image) await discardStoredFile(images.storage, image.providerId);
     if (error instanceof StorageFullError) return { ok: false, message: error.message };
     throw error;
-  } finally {
-    // The evicted rows are gone (the transaction committed), so their files go too; failures are only logged.
-    for (const providerId of evicted) await discardStoredFile(images.storage, providerId);
   }
+
+  // The evicted rows are gone, so their files go too; failures are only logged.
+  for (const providerId of committed.evicted) await discardStoredFile(images.storage, providerId);
+  return { ok: true, post: toPost(committed.post) };
 }
 
 /** The Post with this id as the User with this id sees it, or null if there is none. */

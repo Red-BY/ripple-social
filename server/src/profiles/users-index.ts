@@ -1,8 +1,9 @@
 import { relationshipSelect, toRelationship, type Relationship } from "../follows/relationship.js";
 import { prisma } from "../lib/prisma.js";
+import { toUserLabel, type UserLabel, userLabelSelect } from "./user-label.js";
 
 /** A registered User as the Users index lists them. */
-export type UserSummary = { username: string; displayName: string; relationship: Relationship };
+export type UserSummary = UserLabel & { relationship: Relationship };
 
 /** One page of Users, by Username; pass nextCursor back to get the page after it (null on the last page). */
 export type PagedUsers = { users: UserSummary[]; nextCursor: string | null };
@@ -35,8 +36,7 @@ export async function listUsers(viewerId: string, query: { search: unknown; curs
     orderBy: { usernameLower: "asc" },
     take: PAGE_SIZE + 1,
     select: {
-      username: true,
-      displayName: true,
+      ...userLabelSelect,
       usernameLower: true,
       ...relationshipSelect(viewerId),
     },
@@ -46,11 +46,7 @@ export async function listUsers(viewerId: string, query: { search: unknown; curs
   return {
     ok: true,
     page: {
-      users: page.map((user) => ({
-        username: user.username,
-        displayName: user.displayName,
-        relationship: toRelationship(user),
-      })),
+      users: page.map((user) => ({ ...toUserLabel(user), relationship: toRelationship(user) })),
       nextCursor: hasMore ? Buffer.from(page.at(-1)!.usernameLower).toString("base64url") : null,
     },
   };

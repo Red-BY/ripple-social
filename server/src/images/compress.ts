@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type ResizeOptions } from "sharp";
 import type { ImageKind } from "../../generated/prisma/enums.js";
 
 export type { ImageKind };
@@ -6,8 +6,14 @@ export type { ImageKind };
 /** Shown whenever an upload isn't an image we accept; client/src/lib/images.ts mirrors it. */
 export const UNSUPPORTED_IMAGE_MESSAGE = "Images must be JPEG, PNG, WebP, or GIF.";
 
-/** The longest side, in pixels, an image of each kind is stored at (ADR-0003). */
-const MAX_SIZE: Record<ImageKind, number> = { post: 1280, avatar: 400 };
+/**
+ * How each kind is resized (ADR-0003): a Post image fits within 1280×1280 without enlarging;
+ * an avatar is cover-cropped (centred) to exactly 400×400, so every avatar is the same square.
+ */
+const RESIZE: Record<ImageKind, ResizeOptions> = {
+  post: { width: 1280, height: 1280, fit: "inside", withoutEnlargement: true },
+  avatar: { width: 400, height: 400, fit: "cover" },
+};
 
 /** The input formats we accept; anything else (SVG, TIFF, HEIC, …) is refused. */
 const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "gif"]);
@@ -23,7 +29,7 @@ export class UnreadableImageError extends Error {
 
 /**
  * Compress an uploaded image for storage (ADR-0003): rotate it upright, strip its metadata,
- * fit it within its kind's size without enlarging it, and encode it as WebP (animated GIFs stay animated).
+ * resize it for its kind, and encode it as WebP (animated GIFs stay animated).
  */
 export async function compressImage(input: Buffer, kind: ImageKind): Promise<Buffer> {
   const format = await sharp(input)
@@ -31,13 +37,12 @@ export async function compressImage(input: Buffer, kind: ImageKind): Promise<Buf
     .then((metadata) => metadata.format, () => undefined);
   if (!format || !ACCEPTED_FORMATS.has(format)) throw new UnreadableImageError();
 
-  const size = MAX_SIZE[kind];
   try {
     // animated: keep every frame of a GIF or WebP; resize then applies to each frame.
     // sharp drops EXIF and other metadata unless asked to keep it.
     return await sharp(input, { animated: true })
       .autoOrient()
-      .resize(size, size, { fit: "inside", withoutEnlargement: true })
+      .resize(RESIZE[kind])
       .webp({ quality: WEBP_QUALITY })
       .toBuffer();
   } catch {

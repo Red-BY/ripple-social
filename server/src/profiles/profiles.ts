@@ -1,11 +1,10 @@
 import { relationshipSelect, toRelationship, type Relationship } from "../follows/relationship.js";
 import { prisma } from "../lib/prisma.js";
 import { containsBannedText } from "../moderation/moderation.js";
+import { toUserLabel, type UserLabel, userLabelSelect } from "./user-label.js";
 
 /** A User's Profile as any signed-in User sees it. */
-export type Profile = {
-  username: string;
-  displayName: string;
+export type Profile = UserLabel & {
   bio: string;
   isGuest: boolean;
   followerCount: number;
@@ -21,17 +20,18 @@ export async function findProfile(username: string, viewerId: string): Promise<P
     select: {
       id: true,
       ...relationshipSelect(viewerId),
-      username: true,
-      displayName: true,
+      ...userLabelSelect,
       bio: true,
       isGuest: true,
       _count: { select: { followers: true, following: true } },
     },
   });
   if (!user) return null;
-  const { id, _count, followers, incomingFollowRequests, ...fields } = user;
+  const { id, _count, followers, incomingFollowRequests, bio, isGuest } = user;
   return {
-    ...fields,
+    ...toUserLabel(user),
+    bio,
+    isGuest,
     followerCount: _count.followers,
     followingCount: _count.following,
     relationship: id === viewerId ? null : toRelationship({ followers, incomingFollowRequests }),

@@ -105,11 +105,11 @@ export function FollowRequestsPage() {
 }
 
 function RequestRow({ request, children }: { request: PendingRequest; children: ReactNode }) {
-  const { username, displayName } = request.user;
+  const { username, displayName, avatarUrl } = request.user;
   return (
     <li className="flex flex-wrap items-center gap-3 border-b py-3 last:border-b-0">
       <Link to={profilePath(username)} className="flex min-w-0 flex-1 items-center gap-3">
-        <Avatar displayName={displayName} />
+        <Avatar displayName={displayName} src={avatarUrl} />
         <span className="min-w-0">
           <span className="block truncate font-semibold">{displayName}</span>
           <span className="block truncate text-sm text-muted-foreground">@{username}</span>

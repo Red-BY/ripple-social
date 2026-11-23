@@ -41,7 +41,7 @@ describe("POST /api/posts/:postId/comments", () => {
       postId: post.id,
       text: "Nice one.",
       createdAt: expect.any(String),
-      author: { username: "Grace", displayName: "Grace" },
+      author: { username: "Grace", displayName: "Grace", avatarUrl: null },
       likeCount: 0,
       likedByMe: false,
     });
@@ -118,7 +118,7 @@ describe("GET /api/posts/:postId/comments", () => {
     expect(response.body.comments.map((c: { text: string }) => c.text)).toEqual(
       Array.from({ length: 25 }, (_, i) => `Comment ${i + 1}`),
     );
-    expect(response.body.comments[0].author).toEqual({ username: "Grace", displayName: "Grace" });
+    expect(response.body.comments[0].author).toEqual({ username: "Grace", displayName: "Grace", avatarUrl: null });
   });
 
   it("answers 404 for a Post that doesn't exist", async () => {
@@ -213,7 +213,7 @@ describe("Posts as cards", () => {
     for (const listed of listings) {
       expect(listed.commentCount).toBe(3);
       expect(listed.latestComments.map((c: { text: string }) => c.text)).toEqual(["Second.", "Third."]);
-      expect(listed.latestComments[0].author).toEqual({ username: "Grace", displayName: "Grace" });
+      expect(listed.latestComments[0].author).toEqual({ username: "Grace", displayName: "Grace", avatarUrl: null });
     }
   });
 

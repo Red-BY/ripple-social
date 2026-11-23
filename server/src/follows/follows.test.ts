@@ -74,8 +74,8 @@ describe("GET /api/follow-requests/incoming", () => {
 
     expect(list.status).toBe(200);
     expect(list.body.requests).toEqual([
-      { user: { username: "Alan", displayName: "Alan" }, createdAt: expect.any(String) },
-      { user: { username: "Grace", displayName: "Grace" }, createdAt: expect.any(String) },
+      { user: { username: "Alan", displayName: "Alan", avatarUrl: null }, createdAt: expect.any(String) },
+      { user: { username: "Grace", displayName: "Grace", avatarUrl: null }, createdAt: expect.any(String) },
     ]);
     expect(count.body).toEqual({ count: 2 });
   });
@@ -92,8 +92,8 @@ describe("GET /api/follow-requests/outgoing", () => {
     const response = await grace.get("/api/follow-requests/outgoing");
 
     expect(response.body.requests).toEqual([
-      { user: { username: "Alan", displayName: "Alan" }, createdAt: expect.any(String) },
-      { user: { username: "Ada", displayName: "Ada" }, createdAt: expect.any(String) },
+      { user: { username: "Alan", displayName: "Alan", avatarUrl: null }, createdAt: expect.any(String) },
+      { user: { username: "Ada", displayName: "Ada", avatarUrl: null }, createdAt: expect.any(String) },
     ]);
   });
 });

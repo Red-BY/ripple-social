@@ -26,7 +26,7 @@ describe("POST /api/posts", () => {
       image: null,
       imageRemovedAt: null,
       createdAt: expect.any(String),
-      author: { username: "Ada", displayName: "Ada" },
+      author: { username: "Ada", displayName: "Ada", avatarUrl: null },
       likeCount: 0,
       likedByMe: false,
       commentCount: 0,

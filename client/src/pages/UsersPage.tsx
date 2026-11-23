@@ -89,7 +89,7 @@ export function UsersPage() {
               {state.users.map((user) => (
                 <li key={user.username} className="flex items-center gap-3 border-b py-3 last:border-b-0">
                   <Link to={profilePath(user.username)} className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar displayName={user.displayName} />
+                    <Avatar displayName={user.displayName} src={user.avatarUrl} />
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{user.displayName}</span>
                       <span className="block truncate text-sm text-muted-foreground">@{user.username}</span>

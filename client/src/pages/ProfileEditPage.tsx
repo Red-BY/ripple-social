@@ -1,15 +1,18 @@
-import { useState, type FormEvent } from "react";
+import { Camera } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAuth, type User } from "@/auth/AuthProvider";
+import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
-import { editProfile, MAX_BIO_LENGTH, MAX_DISPLAY_NAME_LENGTH, profilePath } from "@/lib/profiles";
+import { ACCEPTED_IMAGE_TYPES, imageFileProblem } from "@/lib/images";
+import { editProfile, fetchProfile, MAX_BIO_LENGTH, MAX_DISPLAY_NAME_LENGTH, profilePath, uploadAvatar } from "@/lib/profiles";
 
-/** The signed-in User edits their own display name and bio. */
+/** The signed-in User edits their own avatar, display name, and bio. */
 export function ProfileEditPage() {
   const { user } = useAuth();
   // RequireUser only renders this page for a signed-in User.
@@ -46,6 +49,7 @@ function ProfileEditForm({ user }: { user: User }) {
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="flex flex-col gap-4">
+            <AvatarField user={user} />
             <div className="flex flex-col gap-2">
               <Label htmlFor="displayName">Display name</Label>
               <Input
@@ -85,5 +89,68 @@ function ProfileEditForm({ user }: { user: User }) {
         </form>
       </Card>
     </main>
+  );
+}
+
+/** The signed-in User's avatar, replaced as soon as they choose a new image (the Save button isn't needed). */
+function AvatarField({ user }: { user: User }) {
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let current = true;
+    fetchProfile(user.username)
+      .then((profile) => current && setAvatarUrl(profile.avatarUrl))
+      // Without it the initials avatar shows, and choosing an image still works.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [user.username]);
+
+  async function handleImageChosen(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Clear the input so choosing the same file again still fires a change.
+    event.target.value = "";
+    if (!file) return;
+    const problem = imageFileProblem(file);
+    setError(problem);
+    if (problem) return;
+    setUploading(true);
+    try {
+      setAvatarUrl((await uploadAvatar(user.username, file)).avatarUrl);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "Something went wrong. Please try again.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-4">
+        <Avatar displayName={user.displayName} src={avatarUrl} className="size-20 text-2xl" />
+        <input
+          ref={fileInput}
+          type="file"
+          accept={ACCEPTED_IMAGE_TYPES.join(",")}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={handleImageChosen}
+        />
+        <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => fileInput.current?.click()}>
+          <Camera />
+          {uploading ? "Uploading…" : avatarUrl ? "Change avatar" : "Upload avatar"}
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

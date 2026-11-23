@@ -42,7 +42,7 @@ export function PostCard({ post, onDeleted, showComments = true }: PostCardProps
   return (
     <article className="flex gap-3 border-b py-4 last:border-b-0">
       <Link to={profilePath(post.author.username)} className="shrink-0">
-        <Avatar displayName={post.author.displayName} />
+        <Avatar displayName={post.author.displayName} src={post.author.avatarUrl} />
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <header className="flex flex-wrap items-baseline gap-x-2 text-sm">

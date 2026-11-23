@@ -66,13 +66,13 @@ export function createApp({
   app.use("/api/auth", createAuthRouter(passport, { rateLimitPerWindow: authRateLimitPerWindow }));
   // Every API route registered below this line requires a signed-in User.
   app.use("/api", requireUser);
-  app.use("/api/users", createProfilesRouter());
+  const images = { storage: imageStorage, budgetBytes: imageStorageBudgetBytes };
+  app.use("/api/users", createProfilesRouter({ images }));
   app.use("/api/follow-requests", createFollowRequestsRouter());
   app.use("/api/following", createFollowingRouter());
   const contentRateLimit = createContentRateLimit(contentRateLimitPerWindow);
   app.use("/api/posts/:postId/comments", createPostCommentsRouter({ contentRateLimit }));
   app.use("/api/posts/:postId/like", createPostLikeRouter());
-  const images = { storage: imageStorage, budgetBytes: imageStorageBudgetBytes };
   app.use("/api/posts", createPostsRouter({ contentRateLimit, images }));
   app.use("/api/comments/:commentId/like", createCommentLikeRouter());
   app.use("/api/comments", createCommentsRouter());

@@ -25,6 +25,7 @@ describe("GET /api/users/:username", () => {
       profile: {
         username: "Ada",
         displayName: "Ada",
+        avatarUrl: null,
         bio: "",
         isGuest: false,
         followerCount: 0,

@@ -27,8 +27,8 @@ describe("GET /api/users", () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       users: [
-        { username: "Ada", displayName: "Ada", relationship: "none" },
-        { username: "grace", displayName: "grace", relationship: "none" },
+        { username: "Ada", displayName: "Ada", avatarUrl: null, relationship: "none" },
+        { username: "grace", displayName: "grace", avatarUrl: null, relationship: "none" },
       ],
       nextCursor: null,
     });

@@ -2,6 +2,7 @@ import { api } from "./api";
 import type { Comment } from "./comments";
 import type { LikeState } from "./likes";
 import { profilePath } from "./profiles";
+import type { UserLabel } from "./users";
 
 /** A Post, as the API returns it; likedByMe is from the signed-in User's side. */
 export type Post = LikeState & {
@@ -13,7 +14,7 @@ export type Post = LikeState & {
   imageRemovedAt: string | null;
   /** ISO 8601. */
   createdAt: string;
-  author: { username: string; displayName: string };
+  author: UserLabel;
   commentCount: number;
   /** The newest 2 Comments, oldest first, for the Post's card; the Post page fetches them all. */
   latestComments: Comment[];

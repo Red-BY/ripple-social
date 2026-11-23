@@ -2,6 +2,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { isForeignKeyViolation, prisma } from "../lib/prisma.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { containsBannedText } from "../moderation/moderation.js";
+import { toUserLabel, type UserLabel, userLabelSelect } from "../profiles/user-label.js";
 
 // client/src/lib/comments.ts mirrors this limit.
 const MAX_COMMENT_TEXT_LENGTH = 280;
@@ -12,7 +13,7 @@ export type Comment = LikeState & {
   postId: string;
   text: string;
   createdAt: Date;
-  author: { username: string; displayName: string };
+  author: UserLabel;
 };
 
 /** Selects what toComment needs to show a Comment to the User with this id. */
@@ -22,15 +23,15 @@ export function commentSelect(viewerId: string) {
     postId: true,
     text: true,
     createdAt: true,
-    author: { select: { username: true, displayName: true } },
+    author: { select: userLabelSelect },
     ...likeStateSelect(viewerId),
   } as const satisfies Prisma.CommentSelect;
 }
 
 type SelectedComment = Prisma.CommentGetPayload<{ select: ReturnType<typeof commentSelect> }>;
 
-export function toComment({ _count, likes, ...comment }: SelectedComment): Comment {
-  return { ...comment, ...toLikeState({ _count, likes }) };
+export function toComment({ _count, likes, author, ...comment }: SelectedComment): Comment {
+  return { ...comment, author: toUserLabel(author), ...toLikeState({ _count, likes }) };
 }
 
 export type CommentCreateResult =

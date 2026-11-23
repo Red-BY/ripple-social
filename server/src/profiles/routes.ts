@@ -1,9 +1,17 @@
-import { Router } from "express";
+import { type RequestHandler, Router } from "express";
+import type { ImageStore } from "../images/images.js";
+import { acceptImageUpload } from "../images/upload.js";
 import { listPostsBy } from "../posts/posts.js";
+import { replaceAvatar } from "./avatars.js";
 import { findProfile, editProfile } from "./profiles.js";
 import { listUsers } from "./users-index.js";
 
-export function createProfilesRouter(): Router {
+export type ProfilesRouterOptions = {
+  /** Where avatars are stored, and the storage budget they count toward. */
+  images: ImageStore;
+};
+
+export function createProfilesRouter({ images }: ProfilesRouterOptions): Router {
   const router = Router();
 
   router.get("/", async (req, res) => {
@@ -40,6 +48,20 @@ export function createProfilesRouter(): Router {
     res.json({ profile: result.profile });
   });
 
+  // Multipart, with the new avatar in the image field. The owner check runs before the upload is read.
+  router.put("/:username/avatar", ownAvatarOnly, acceptImageUpload, async (req, res) => {
+    if (!req.file) {
+      res.status(400).json({ error: "Choose an image for your avatar." });
+      return;
+    }
+    const result = await replaceAvatar(images, req.user!.id, req.file.buffer);
+    if (!result.ok) {
+      res.status(400).json({ error: result.message });
+      return;
+    }
+    res.json({ profile: result.profile });
+  });
+
   router.get("/:username/posts", async (req, res) => {
     const result = await listPostsBy(req.user!.id, req.params.username, req.query.cursor);
     if (!result.ok) {
@@ -52,3 +74,8 @@ export function createProfilesRouter(): Router {
 
   return router;
 }
+
+const ownAvatarOnly: RequestHandler<{ username: string }> = (req, res, next) => {
+  if (req.params.username.toLowerCase() === req.user!.username.toLowerCase()) next();
+  else res.status(403).json({ error: "You can only change your own avatar." });
+};
