@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { followersPath } from "./profiles";
 import type { UserLabel } from "./users";
 
 /** How the signed-in User stands towards another User: no link, a pending Follow Request, or a Follow. */
@@ -54,4 +55,18 @@ export async function fetchOutgoingRequests(): Promise<PendingRequest[]> {
 export async function fetchIncomingRequestCount(): Promise<number> {
   const { count } = await api<{ count: number }>("/follow-requests/incoming/count");
   return count;
+}
+
+/** Remove this User from the signed-in User's followers; they aren't told and may ask again. */
+export async function removeFollower(username: string): Promise<void> {
+  await api(`/followers/${usernameSegment(username)}`, { method: "DELETE" });
+}
+
+/** One page of a User's followers, most recent Follow first; nextCursor fetches the next page and is null on the last. */
+export type PagedFollowers = { users: UserLabel[]; nextCursor: string | null };
+
+/** One page of this User's followers; omit the cursor for the first page. */
+export async function fetchFollowers(username: string, cursor?: string): Promise<PagedFollowers> {
+  const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  return api<PagedFollowers>(`${followersPath(username)}${query}`);
 }

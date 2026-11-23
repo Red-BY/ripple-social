@@ -59,6 +59,7 @@ Run from the repo root:
 | `pnpm db:up` / `pnpm db:down` | Start / stop Docker Postgres |
 | `pnpm db:migrate` | Apply committed migrations and regenerate the Prisma client |
 | `pnpm seed` | Fill a database with no Users with seed data (see above); otherwise do nothing |
+| `pnpm admin:delete` | Take down a Post, Comment, or User (see [Admin takedowns](#admin-takedowns)) |
 
 Creating a migration after editing `server/prisma/schema.prisma`:
 
@@ -67,6 +68,26 @@ pnpm --filter server migrate:dev <migration_name>
 ```
 
 The generated Prisma client lives in `server/generated/` and is not committed; `pnpm install` and the migrate scripts regenerate it.
+
+## Admin takedowns
+
+There is no in-app moderation UI; the repo owner removes abusive content from the command line:
+
+```sh
+pnpm admin:delete post <post id>       # the Post, its Comments and Likes, and its image
+pnpm admin:delete comment <comment id> # the Comment and its Likes
+pnpm admin:delete user <username>      # the User and everything they made, their images, and their sessions
+```
+
+Post and Comment ids are the ones in the site's URLs (`/posts/<id>`) and API responses. Stored images are removed from Cloudinary after the database rows go; a failure there is logged, not fatal. The script exits non-zero if nothing matched.
+
+Without `CLOUDINARY_URL` the script warns and leaves uploaded files in Cloudinary; seed images aren't stored there, so the local dev database needs no Cloudinary URL.
+
+It acts on whichever database `DATABASE_URL` names: `server/.env` by default. To take something down in production, set the production variables inline (they take precedence over `server/.env`):
+
+```sh
+DATABASE_URL="<Neon pooled connection string>" CLOUDINARY_URL="<cloudinary://… from Render>" pnpm admin:delete user spammer
+```
 
 ## Tests
 

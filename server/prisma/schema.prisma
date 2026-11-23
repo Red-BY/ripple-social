@@ -150,7 +150,8 @@ model Follow {
   followee User @relation("followee", fields: [followeeId], references: [id], onDelete: Cascade)
 
   @@id([followerId, followeeId])
-  @@index([followeeId])
+  /// Serves a User's followers list, most recent Follow first, keyset-paginated on (createdAt, followerId), and their follower count.
+  @@index([followeeId, createdAt(sort: Desc), followerId(sort: Desc)])
 }
 
 /// A pending ask to follow. Accepting turns it into a Follow; declining or cancelling deletes it.

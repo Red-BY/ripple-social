@@ -21,6 +21,11 @@ export function profilePath(username: string): string {
   return `/users/${encodeURIComponent(username)}`;
 }
 
+/** The page listing this User's followers. */
+export function followersPath(username: string): string {
+  return `${profilePath(username)}/followers`;
+}
+
 export async function fetchProfile(username: string): Promise<Profile> {
   const { profile } = await api<{ profile: Profile }>(profilePath(username));
   return profile;

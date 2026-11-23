@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "migrate": "bash scripts/migrate.sh",
     "seed": "tsx src/seed/run.ts",
+    "admin:delete": "tsx src/admin/run.ts",
     "migrate:dev": "bash scripts/migrate-dev.sh",
     "prisma:generate": "prisma generate",
     "postinstall": "prisma generate"

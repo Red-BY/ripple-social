@@ -86,3 +86,9 @@ export async function deleteComment(userId: string, commentId: string): Promise<
   const exists = await prisma.comment.count({ where: { id: commentId } });
   return { ok: false, reason: exists ? "not-author" : "not-found" };
 }
+
+/** Delete the Comment with this id whoever authored it (its Likes cascade), as an admin takedown; false if there was none. */
+export async function takeDownComment(commentId: string): Promise<boolean> {
+  const { count } = await prisma.comment.deleteMany({ where: { id: commentId } });
+  return count === 1;
+}

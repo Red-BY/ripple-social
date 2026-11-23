@@ -100,3 +100,72 @@ export async function unfollow(followerId: string, username: string): Promise<bo
   });
   return count === 1;
 }
+
+/** End, as the User with this id, the Follow of them by the User with this Username; false if there was none. */
+export async function removeFollower(followeeId: string, username: string): Promise<boolean> {
+  // The follower isn't told, and may send a new Follow Request.
+  const { count } = await prisma.follow.deleteMany({
+    where: { followeeId, follower: { usernameLower: username.toLowerCase() } },
+  });
+  return count === 1;
+}
+
+const FOLLOWERS_PAGE_SIZE = 20;
+
+/** One page of a User's followers, most recent Follow first; nextCursor fetches the page after it (null on the last page). */
+export type PagedFollowers = { users: UserLabel[]; nextCursor: string | null };
+
+export type PagedFollowersResult = { ok: true; page: PagedFollowers } | { ok: false; reason: "no-such-user" | "bad-cursor" };
+
+/** The followers of the User with this Username (any letter case), most recent Follow first, one page at a time. */
+export async function listFollowers(username: string, cursor: unknown): Promise<PagedFollowersResult> {
+  const after = cursor === undefined ? null : decodeFollowCursor(cursor);
+  if (after === undefined) return { ok: false, reason: "bad-cursor" };
+
+  const followee = await findUserId(username);
+  if (!followee) return { ok: false, reason: "no-such-user" };
+
+  const follows = await prisma.follow.findMany({
+    where: {
+      followeeId: followee.id,
+      // Keyset pagination: Follows made after the first page loaded can't shift later pages.
+      ...(after && {
+        OR: [
+          { createdAt: { lt: after.createdAt } },
+          { createdAt: after.createdAt, followerId: { lt: after.followerId } },
+        ],
+      }),
+    },
+    orderBy: [{ createdAt: "desc" }, { followerId: "desc" }],
+    take: FOLLOWERS_PAGE_SIZE + 1,
+    select: { createdAt: true, followerId: true, follower: otherUser },
+  });
+  const hasMore = follows.length > FOLLOWERS_PAGE_SIZE;
+  const page = follows.slice(0, FOLLOWERS_PAGE_SIZE);
+  return {
+    ok: true,
+    page: {
+      users: page.map(({ follower }) => toUserLabel(follower)),
+      nextCursor: hasMore ? encodeFollowCursor(page.at(-1)!) : null,
+    },
+  };
+}
+
+type FollowCursor = { createdAt: Date; followerId: string };
+
+function encodeFollowCursor({ createdAt, followerId }: FollowCursor): string {
+  return Buffer.from(JSON.stringify([createdAt.toISOString(), followerId])).toString("base64url");
+}
+
+/** The position a cursor marks, or undefined if it isn't one encodeFollowCursor made. */
+function decodeFollowCursor(cursor: unknown): FollowCursor | undefined {
+  if (typeof cursor !== "string") return undefined;
+  try {
+    const [iso, followerId] = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    const createdAt = new Date(iso);
+    if (typeof iso !== "string" || typeof followerId !== "string" || Number.isNaN(createdAt.getTime())) return undefined;
+    return { createdAt, followerId };
+  } catch {
+    return undefined;
+  }
+}

@@ -1,4 +1,5 @@
 import { type RequestHandler, Router } from "express";
+import { listFollowers } from "../follows/follows.js";
 import type { ImageStore } from "../images/images.js";
 import { acceptImageUpload } from "../images/upload.js";
 import { listPostsBy } from "../posts/posts.js";
@@ -60,6 +61,16 @@ export function createProfilesRouter({ images }: ProfilesRouterOptions): Router 
       return;
     }
     res.json({ profile: result.profile });
+  });
+
+  router.get("/:username/followers", async (req, res) => {
+    const result = await listFollowers(req.params.username, req.query.cursor);
+    if (!result.ok) {
+      if (result.reason === "no-such-user") res.status(404).json({ error: "No User has that Username." });
+      else res.status(400).json({ error: "That page cursor isn't valid." });
+      return;
+    }
+    res.json(result.page);
   });
 
   router.get("/:username/posts", async (req, res) => {

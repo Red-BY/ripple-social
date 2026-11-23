@@ -127,10 +127,22 @@ export type PostDeleteResult = { ok: true } | { ok: false; reason: "not-found" |
 
 /** Delete the Post with this id, if the User with this id authored it, and its image (a failure to remove the file is only logged). */
 export async function deletePost(imageStorage: ImageStorage, userId: string, postId: string): Promise<PostDeleteResult> {
+  // The author check and the delete are one statement, so a concurrent request can't split them.
+  if (await deletePostWhere(imageStorage, { id: postId, authorId: userId })) return { ok: true };
+  const exists = await prisma.post.count({ where: { id: postId } });
+  return { ok: false, reason: exists ? "not-author" : "not-found" };
+}
+
+/** Delete the Post with this id whoever authored it, and its image, as an admin takedown; false if there was none. */
+export function takeDownPost(imageStorage: ImageStorage, postId: string): Promise<boolean> {
+  return deletePostWhere(imageStorage, { id: postId });
+}
+
+/** Delete the Post matching `where` (its Comments and Likes cascade), its Image row, and then its stored file. */
+async function deletePostWhere(imageStorage: ImageStorage, where: Prisma.PostWhereUniqueInput): Promise<boolean> {
   const deleted = await prisma.$transaction(async (tx) => {
-    // The author check and the delete are one statement, so a concurrent request can't split them.
     const post = await tx.post
-      .delete({ where: { id: postId, authorId: userId }, select: { image: { select: { id: true, providerId: true } } } })
+      .delete({ where, select: { image: { select: { id: true, providerId: true } } } })
       .catch((error: unknown) => {
         if (isRecordNotFound(error)) return null;
         throw error;
@@ -138,12 +150,9 @@ export async function deletePost(imageStorage: ImageStorage, userId: string, pos
     if (post?.image) await tx.image.delete({ where: { id: post.image.id } });
     return post;
   });
-  if (deleted) {
-    if (deleted.image) await discardStoredFile(imageStorage, deleted.image.providerId);
-    return { ok: true };
-  }
-  const exists = await prisma.post.count({ where: { id: postId } });
-  return { ok: false, reason: exists ? "not-author" : "not-found" };
+  if (!deleted) return false;
+  if (deleted.image) await discardStoredFile(imageStorage, deleted.image.providerId);
+  return true;
 }
 
 const PAGE_SIZE = 20;

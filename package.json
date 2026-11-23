@@ -11,7 +11,8 @@
     "db:up": "bash scripts/db-up.sh",
     "db:down": "bash scripts/db-down.sh",
     "db:migrate": "pnpm --filter server migrate",
-    "seed": "pnpm --filter server seed"
+    "seed": "pnpm --filter server seed",
+    "admin:delete": "pnpm --filter server admin:delete"
   },
   "packageManager": "pnpm@11.25.0",
   "engines": {

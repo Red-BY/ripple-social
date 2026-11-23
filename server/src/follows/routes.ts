@@ -6,6 +6,7 @@ import {
   declineFollowRequest,
   listIncomingRequests,
   listOutgoingRequests,
+  removeFollower,
   sendFollowRequest,
   unfollow,
   type FollowRequestResult,
@@ -80,6 +81,21 @@ export function createFollowingRouter(): Router {
   router.delete("/:username", async (req, res) => {
     if (!(await unfollow(req.user!.id, req.params.username))) {
       res.status(404).json({ error: "You don't follow this User." });
+      return;
+    }
+    res.status(204).end();
+  });
+
+  return router;
+}
+
+/** The Users who follow the current User. */
+export function createFollowersRouter(): Router {
+  const router = Router();
+
+  router.delete("/:username", async (req, res) => {
+    if (!(await removeFollower(req.user!.id, req.params.username))) {
+      res.status(404).json({ error: "That User doesn't follow you." });
       return;
     }
     res.status(204).end();

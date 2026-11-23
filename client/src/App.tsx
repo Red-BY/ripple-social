@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 import { RequireUser } from "@/auth/RequireUser";
 import { AppLayout } from "@/components/AppLayout";
+import { FollowersPage } from "@/pages/FollowersPage";
 import { FollowRequestsPage } from "@/pages/FollowRequestsPage";
 import { HomePage } from "@/pages/HomePage";
 import { PostPage } from "@/pages/PostPage";
@@ -18,6 +19,7 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/users/:username" element={<ProfilePage />} />
+          <Route path="/users/:username/followers" element={<FollowersPage />} />
           <Route path="/requests" element={<FollowRequestsPage />} />
           <Route path="/posts/:postId" element={<PostPage />} />
           <Route path="/profile/edit" element={<ProfileEditPage />} />

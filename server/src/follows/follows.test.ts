@@ -210,3 +210,94 @@ describe("DELETE /api/following/:username", () => {
     expect(response.status).toBe(404);
   });
 });
+
+/** `follower` asks to follow `followee`, who accepts. */
+async function follow(follower: Agent, followee: Agent, followerName: string, followeeName: string) {
+  await follower.post("/api/follow-requests").send({ username: followeeName });
+  await followee.post(`/api/follow-requests/incoming/${followerName}/accept`);
+}
+
+describe("DELETE /api/followers/:username", () => {
+  it("lets a followee remove a follower, who may then ask again", async () => {
+    const ada = await signedInAs("Ada");
+    const grace = await signedInAs("Grace");
+    await follow(grace, ada, "Grace", "Ada");
+
+    const response = await ada.delete("/api/followers/grace");
+
+    expect(response.status).toBe(204);
+    expect(await relationship(grace, "Ada")).toBe("none");
+    expect((await grace.get("/api/users/Ada")).body.profile).toMatchObject({ followerCount: 0 });
+    expect((await grace.post("/api/follow-requests").send({ username: "Ada" })).status).toBe(201);
+  });
+
+  it("answers 404 when that User doesn't follow the current User", async () => {
+    const ada = await signedInAs("Ada");
+    const grace = await signedInAs("Grace");
+    // Ada follows Grace, not the other way round: Ada has no follower to remove.
+    await follow(ada, grace, "Ada", "Grace");
+
+    const response = await ada.delete("/api/followers/Grace");
+
+    expect(response.status).toBe(404);
+    expect(await relationship(ada, "Grace")).toBe("following");
+  });
+});
+
+describe("GET /api/users/:username/followers", () => {
+  it("lists a User's followers, most recent Follow first, to any signed-in User", async () => {
+    const ada = await signedInAs("Ada");
+    const grace = await signedInAs("Grace");
+    const alan = await signedInAs("Alan");
+    await follow(grace, ada, "Grace", "Ada");
+    await follow(alan, ada, "Alan", "Ada");
+
+    const response = await grace.get("/api/users/ada/followers");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      users: [
+        { username: "Alan", displayName: "Alan", avatarUrl: null },
+        { username: "Grace", displayName: "Grace", avatarUrl: null },
+      ],
+      nextCursor: null,
+    });
+  });
+
+  it("pages through the followers 20 at a time", async () => {
+    await signedInAs("Ada");
+    const ada = await prisma.user.findUniqueOrThrow({ where: { usernameLower: "ada" } });
+    const followers = Array.from({ length: 23 }, (_, i) => `follower_${String(i).padStart(2, "0")}`);
+    // Registering through the API hashes each password; create these directly to keep the test fast.
+    await prisma.user.createMany({
+      data: followers.map((username) => ({ username, usernameLower: username, displayName: username })),
+    });
+    const ids = await prisma.user.findMany({ where: { usernameLower: { in: followers } }, select: { id: true, username: true } });
+    // follower_00 followed first, follower_22 last.
+    await prisma.follow.createMany({
+      data: ids.map(({ id, username }) => ({
+        followerId: id,
+        followeeId: ada.id,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, Number(username.slice(-2)))),
+      })),
+    });
+    const grace = await signedInAs("Grace");
+
+    const first = await grace.get("/api/users/Ada/followers");
+    const second = await grace.get("/api/users/Ada/followers").query({ cursor: first.body.nextCursor });
+
+    const usernames = (response: { body: { users: { username: string }[] } }) =>
+      response.body.users.map((user) => user.username);
+    const newestFirst = followers.toReversed();
+    expect(usernames(first)).toEqual(newestFirst.slice(0, 20));
+    expect(usernames(second)).toEqual(newestFirst.slice(20));
+    expect(second.body.nextCursor).toBeNull();
+  });
+
+  it("answers 404 for a Username no User has, and 400 for a bad cursor", async () => {
+    const ada = await signedInAs("Ada");
+
+    expect((await ada.get("/api/users/nobody/followers")).status).toBe(404);
+    expect((await ada.get("/api/users/Ada/followers").query({ cursor: "nonsense" })).status).toBe(400);
+  });
+});

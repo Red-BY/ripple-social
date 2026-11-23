@@ -7,7 +7,7 @@ import { ProfilePosts } from "@/components/ProfilePosts";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import type { Relationship } from "@/lib/follows";
-import { fetchProfile, type Profile } from "@/lib/profiles";
+import { fetchProfile, followersPath, type Profile } from "@/lib/profiles";
 
 type State = { status: "loading" } | { status: "loaded"; profile: Profile } | { status: "error"; message: string };
 
@@ -103,10 +103,10 @@ function ProfileDetails({ profile, isOwn, onRelationshipChange }: ProfileDetails
           </div>
           {profile.bio && <p className="whitespace-pre-line break-words">{profile.bio}</p>}
           <p className="flex gap-4 text-sm">
-            <span>
+            <Link to={followersPath(profile.username)} className="hover:underline">
               <strong>{profile.followerCount}</strong>{" "}
               <span className="text-muted-foreground">{profile.followerCount === 1 ? "follower" : "followers"}</span>
-            </span>
+            </Link>
             <span>
               <strong>{profile.followingCount}</strong> <span className="text-muted-foreground">following</span>
             </span>
