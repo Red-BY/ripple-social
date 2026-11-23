@@ -8,10 +8,15 @@ const RING_COLOR: Record<CharacterRingTone, string> = {
   over: "stroke-destructive",
 };
 
-const COUNT_COLOR: Partial<Record<CharacterRingTone, string>> = {
-  near: "text-amber-600 dark:text-amber-400",
-  over: "text-destructive",
-};
+/** The ring's outer size in px, small and grown (the Post button's height). Keep in step with the size-6 / size-8 classes. */
+const SMALL_PX = 24;
+const GROWN_PX = 32;
+
+/** The SVG's drawing square, in its own units; it's scaled to the ring's size. */
+const VIEWBOX = 20;
+
+/** How thick the ring's line is, in px, at either size. */
+const STROKE_PX = 1.75;
 
 type CharacterRingProps = {
   text: string;
@@ -19,34 +24,57 @@ type CharacterRingProps = {
   className?: string;
 };
 
-/** A ring that fills as text nears its character limit: yellow near it, red past it, with the characters left beside it then. */
+/**
+ * A ring that fills as text nears its character limit. Near it, the ring grows, turns yellow, and shows the characters
+ * left inside; past it, red with a negative count. It always takes the grown size, so growing doesn't move anything.
+ */
 export function CharacterRing({ text, max, className }: CharacterRingProps) {
   const { tone, filled, countLabel, spokenLabel } = characterRing(text, max);
+  const grown = countLabel !== null;
+  // The SVG scales with the ring, so the stroke is set in drawing units that come out at STROKE_PX on screen at
+  // either size, and the circle sits just inside the square so the ring's outer edge is its full size.
+  const strokeWidth = (STROKE_PX * VIEWBOX) / (grown ? GROWN_PX : SMALL_PX);
+  const circle = { cx: VIEWBOX / 2, cy: VIEWBOX / 2, r: (VIEWBOX - strokeWidth) / 2, style: { strokeWidth }, fill: "none" };
+  const strokeTransition =
+    "transition-[stroke-dashoffset,stroke,stroke-width] duration-200 ease-out motion-reduce:transition-none";
   return (
-    <span className={cn("inline-flex items-center gap-1.5", className)}>
-      {countLabel !== null && (
-        <span aria-hidden className={cn("text-xs tabular-nums", COUNT_COLOR[tone])}>
-          {countLabel}
-        </span>
-      )}
-      <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
-        <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className="stroke-muted" />
-        <circle
-          cx="10"
-          cy="10"
-          r="8"
-          fill="none"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          pathLength={100}
-          strokeDasharray="100 100"
-          strokeDashoffset={100 - filled * 100}
-          className={cn(
-            "transition-[stroke-dashoffset,stroke] duration-200 ease-out motion-reduce:transition-none",
-            RING_COLOR[tone],
-          )}
-        />
-      </svg>
+    <span className={cn("inline-flex size-8 items-center justify-center", className)}>
+      <span
+        className={cn(
+          "relative inline-flex items-center justify-center transition-[width,height] duration-200 ease-out motion-reduce:transition-none",
+          grown ? "size-8" : "size-6",
+        )}
+      >
+        <svg viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`} className="absolute inset-0 size-full -rotate-90" aria-hidden>
+          <circle {...circle} className={cn("stroke-muted", strokeTransition)} />
+          <circle
+            {...circle}
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray="100 100"
+            strokeDashoffset={100 - filled * 100}
+            className={cn(
+              strokeTransition,
+              RING_COLOR[tone],
+            )}
+          />
+        </svg>
+        {countLabel !== null && (
+          // Centred on the digits themselves: trimmed to their height, and proportional so a narrow "1" isn't padded
+          // to a "0"'s width (which would make "10" look off-centre).
+          <span
+            aria-hidden
+            className={cn(
+              "relative font-medium proportional-nums leading-none [text-box:trim-both_cap_alphabetic]",
+              // The app's small text size; only "−99+" steps down, to fit inside the ring.
+              countLabel.length > 3 ? "text-[0.65rem]" : "text-xs",
+              "text-muted-foreground",
+            )}
+          >
+            {countLabel}
+          </span>
+        )}
+      </span>
       <span className="sr-only" aria-live="polite">
         {spokenLabel ?? ""}
       </span>

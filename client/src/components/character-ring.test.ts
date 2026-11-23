@@ -30,8 +30,10 @@ describe("characterRing", () => {
     [259, null],
     [260, "20"],
     [280, "0"],
-    [285, "-5"],
-    [1280, "-1,000"],
+    [285, "−5"],
+    [379, "−99"],
+    [380, "−99+"],
+    [1280, "−99+"],
   ])("with %i of 280 characters shows the count %s", (length, countLabel) => {
     expect(characterRing(ofLength(length), 280).countLabel).toBe(countLabel);
   });

@@ -1,13 +1,19 @@
 /** How many characters are left when the ring turns from normal to near the limit. */
 const NEAR_LIMIT_REMAINING = 20;
 
+/** The furthest over the limit the count shows exactly; beyond it, it shows "−99+" so it fits inside the ring. */
+const MAX_SHOWN_OVER = 99;
+
+/** A true minus sign: as wide as a digit and centred on it, unlike a hyphen. */
+const MINUS = "\u2212";
+
 export type CharacterRingTone = "empty" | "normal" | "near" | "over";
 
 export type CharacterRingState = {
   tone: CharacterRingTone;
   /** How much of the ring is filled, from 0 to 1; full once the limit is reached. */
   filled: number;
-  /** Characters left (negative once over), shown only when near or over the limit. */
+  /** Characters left (with a minus sign once over, and "−99+" beyond −99), shown only when near or over the limit. */
   countLabel: string | null;
   /** What screen readers announce, only when near or over the limit. */
   spokenLabel: string | null;
@@ -33,9 +39,14 @@ export function characterRing(text: string, max: number): CharacterRingState {
   return {
     tone,
     filled: Math.min(length / max, 1),
-    countLabel: shown ? remaining.toLocaleString("en-US") : null,
+    countLabel: shown ? countLabel(remaining) : null,
     spokenLabel: shown ? spokenLabel(remaining) : null,
   };
+}
+
+function countLabel(remaining: number): string {
+  if (remaining >= 0) return String(remaining);
+  return `${MINUS}${Math.min(-remaining, MAX_SHOWN_OVER)}${-remaining > MAX_SHOWN_OVER ? "+" : ""}`;
 }
 
 function spokenLabel(remaining: number): string {
