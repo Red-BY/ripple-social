@@ -1,6 +1,6 @@
 import { Passport } from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
-import { findPublicUser, type PublicUser, verifyCredentials } from "./users.js";
+import { findSessionUser, type PublicUser, verifyCredentials } from "./users.js";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -29,8 +29,8 @@ export function createPassport(): PassportInstance {
   passport.serializeUser<string>((user, done) => done(null, user.id));
   passport.deserializeUser<string>(async (id, done) => {
     try {
-      // A deleted User's session simply stops being signed in.
-      done(null, (await findPublicUser(id)) ?? false);
+      // An ended session (deleted User, expired Guest) simply stops being signed in.
+      done(null, (await findSessionUser(id)) ?? false);
     } catch (error) {
       done(error);
     }

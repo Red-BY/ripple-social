@@ -3,14 +3,17 @@ import { rateLimit } from "express-rate-limit";
 import type { PassportInstance } from "./passport.js";
 import { requireUser } from "./require-user.js";
 import { SESSION_COOKIE_NAME } from "./session.js";
-import { registerUser } from "./users.js";
+import { createGuest } from "./guests.js";
+import { GUEST_SESSION_MS, registerUser } from "./users.js";
 
 export type AuthRouterOptions = {
   /** Sign-in + register attempts allowed per IP per 15 minutes. */
   rateLimitPerWindow: number;
+  /** Guests each IP may create per hour. */
+  guestRateLimitPerWindow: number;
 };
 
-export function createAuthRouter(passport: PassportInstance, { rateLimitPerWindow }: AuthRouterOptions): Router {
+export function createAuthRouter(passport: PassportInstance, { rateLimitPerWindow, guestRateLimitPerWindow }: AuthRouterOptions): Router {
   const router = Router();
 
   const limitPerIp = rateLimit({
@@ -19,6 +22,15 @@ export function createAuthRouter(passport: PassportInstance, { rateLimitPerWindo
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: { error: "Too many attempts. Please wait a few minutes and try again." },
+  });
+
+  // Guest creation is unauthenticated and writes to the database (ADR-0002), so it gets its own, stricter limit.
+  const limitGuestsPerIp = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: guestRateLimitPerWindow,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Too many guest sign-ins from your network. Please try again later." },
   });
 
   router.post("/register", limitPerIp, async (req, res, next) => {
@@ -30,6 +42,16 @@ export function createAuthRouter(passport: PassportInstance, { rateLimitPerWindo
     req.login(result.user, (error) => {
       if (error) return next(error);
       res.status(201).json({ user: result.user });
+    });
+  });
+
+  router.post("/guest", limitGuestsPerIp, async (req, res, next) => {
+    const user = await createGuest();
+    req.login(user, (error) => {
+      if (error) return next(error);
+      // findSessionUser enforces the limit; this just lets the browser drop the cookie when it's over.
+      req.session.cookie.maxAge = GUEST_SESSION_MS;
+      res.status(201).json({ user });
     });
   });
 

@@ -1,6 +1,7 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { isForeignKeyViolation, prisma } from "../lib/prisma.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
+import { type ContentAuthor, containsLink, GUEST_LINK_MESSAGE } from "../moderation/links.js";
 import { containsBannedText } from "../moderation/moderation.js";
 import { toUserLabel, type UserLabel, userLabelSelect } from "../profiles/user-label.js";
 
@@ -39,18 +40,22 @@ export type CommentCreateResult =
   | { ok: false; reason: "invalid"; message: string }
   | { ok: false; reason: "no-such-post" };
 
-/** Create a Comment by the User with this id on the Post with this id, after checking its text. */
+/** Create a Comment by this User on the Post with this id, after checking its text. */
 export async function createComment(
-  authorId: string,
+  author: ContentAuthor,
   postId: string,
   input: { text: unknown },
 ): Promise<CommentCreateResult> {
+  const authorId = author.id;
   const text = typeof input.text === "string" ? input.text.trim() : "";
   if (text === "" || text.length > MAX_COMMENT_TEXT_LENGTH) {
     return { ok: false, reason: "invalid", message: `A Comment must be 1–${MAX_COMMENT_TEXT_LENGTH} characters.` };
   }
   if (containsBannedText(text)) {
     return { ok: false, reason: "invalid", message: "That Comment isn't allowed. Please reword it." };
+  }
+  if (author.isGuest && containsLink(text)) {
+    return { ok: false, reason: "invalid", message: GUEST_LINK_MESSAGE };
   }
   try {
     // No separate existence check: the foreign key also catches a Post deleted while this request runs.

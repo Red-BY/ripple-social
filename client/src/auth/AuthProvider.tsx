@@ -16,6 +16,8 @@ type AuthContextValue = {
   user: User | null | undefined;
   signIn: (credentials: Credentials) => Promise<void>;
   register: (credentials: Credentials) => Promise<void>;
+  /** Create a new Guest and sign in as it. */
+  tryAsGuest: () => Promise<void>;
   signOut: () => Promise<void>;
   /** Re-read the signed-in User, e.g. after they edit their Profile. */
   refreshUser: () => Promise<void>;
@@ -46,6 +48,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(user);
   }, []);
 
+  const tryAsGuest = useCallback(async () => {
+    const { user } = await api<{ user: User }>("/auth/guest", { method: "POST" });
+    setUser(user);
+  }, []);
+
   const signOut = useCallback(async () => {
     await api("/auth/logout", { method: "POST" });
     setUser(null);
@@ -57,8 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, signIn, register, signOut, refreshUser }),
-    [user, signIn, register, signOut, refreshUser],
+    () => ({ user, signIn, register, tryAsGuest, signOut, refreshUser }),
+    [user, signIn, register, tryAsGuest, signOut, refreshUser],
   );
   return <AuthContext value={value}>{children}</AuthContext>;
 }

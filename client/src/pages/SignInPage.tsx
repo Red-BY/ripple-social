@@ -10,7 +10,7 @@ import { ApiError } from "@/lib/api";
 type Mode = "sign-in" | "register";
 
 export function SignInPage() {
-  const { user, signIn, register } = useAuth();
+  const { user, signIn, register, tryAsGuest } = useAuth();
   const location = useLocation();
   const [mode, setMode] = useState<Mode>("sign-in");
   const [username, setUsername] = useState("");
@@ -26,17 +26,21 @@ export function SignInPage() {
 
   const isRegister = mode === "register";
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function attempt(action: () => Promise<void>) {
     setError(null);
     setSubmitting(true);
     try {
-      await (isRegister ? register : signIn)({ username, password });
+      await action();
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Something went wrong. Please try again.");
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void attempt(() => (isRegister ? register : signIn)({ username, password }));
   }
 
   function switchMode() {
@@ -89,6 +93,18 @@ export function SignInPage() {
             <Button type="submit" className="w-full" disabled={submitting}>
               {isRegister ? "Register" : "Sign in"}
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={submitting}
+              onClick={() => void attempt(tryAsGuest)}
+            >
+              Try as guest
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              A guest session lasts 24 hours and can't be resumed after you sign out.
+            </p>
             <Button type="button" variant="link" onClick={switchMode}>
               {isRegister ? "Already registered? Sign in" : "New to Ripple? Register"}
             </Button>

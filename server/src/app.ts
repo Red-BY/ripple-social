@@ -19,6 +19,8 @@ import { createProfilesRouter } from "./profiles/routes.js";
 export type AppOptions = {
   /** See AuthRouterOptions.rateLimitPerWindow. */
   authRateLimitPerWindow?: number;
+  /** See AuthRouterOptions.guestRateLimitPerWindow. */
+  guestRateLimitPerWindow?: number;
   /** Posts + Comments each User may create per 10 minutes. */
   contentRateLimitPerWindow?: number;
   /** The built client (client/dist). When set, Express serves it and answers non-API routes with its index.html. */
@@ -31,6 +33,7 @@ export type AppOptions = {
 
 export function createApp({
   authRateLimitPerWindow = 20,
+  guestRateLimitPerWindow = 10,
   contentRateLimitPerWindow = 30,
   clientDistDir,
   imageStorage = createCloudinaryStorage(),
@@ -63,7 +66,10 @@ export function createApp({
   const passport = createPassport();
   app.use(passport.session());
 
-  app.use("/api/auth", createAuthRouter(passport, { rateLimitPerWindow: authRateLimitPerWindow }));
+  app.use("/api/auth", createAuthRouter(passport, {
+    rateLimitPerWindow: authRateLimitPerWindow,
+    guestRateLimitPerWindow,
+  }));
   // Every API route registered below this line requires a signed-in User.
   app.use("/api", requireUser);
   const images = { storage: imageStorage, budgetBytes: imageStorageBudgetBytes };

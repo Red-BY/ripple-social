@@ -76,7 +76,17 @@ function ProfileDetails({ profile, isOwn, onRelationshipChange }: ProfileDetails
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <h1 className="text-2xl font-semibold break-words">{profile.displayName}</h1>
-              <p className="text-muted-foreground">@{profile.username}</p>
+              <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                @{profile.username}
+                {profile.isGuest && (
+                  <span
+                    className="rounded-full border px-2 py-0.5 text-xs font-medium"
+                    title="Trying Ripple without registering"
+                  >
+                    Guest
+                  </span>
+                )}
+              </p>
             </div>
             {isOwn && (
               <Button asChild variant="outline" size="sm">

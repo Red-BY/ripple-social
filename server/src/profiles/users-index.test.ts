@@ -34,17 +34,17 @@ describe("GET /api/users", () => {
     });
   });
 
-  it("leaves out Guests", async () => {
+  it("leaves out Guests, whose Profiles stay reachable", async () => {
     await signedInAs("Ada");
-    // No Guest sign-in yet: create the Guest directly.
-    await prisma.user.create({
-      data: { username: "guest_42", usernameLower: "guest_42", isGuest: true, displayName: "Guest" },
-    });
+    const guest = (await request(createApp()).post("/api/auth/guest")).body.user;
     const alan = await signedInAs("alan");
 
     const response = await alan.get("/api/users");
 
     expect(usernames(response)).toEqual(["Ada"]);
+    const profile = await alan.get(`/api/users/${guest.username}`);
+    expect(profile.status).toBe(200);
+    expect(profile.body.profile).toMatchObject({ username: guest.username, isGuest: true });
   });
 
   it("searches by Username prefix, whatever the letter case", async () => {

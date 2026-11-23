@@ -13,7 +13,7 @@ export function createPostCommentsRouter({ contentRateLimit }: PostCommentsRoute
   const postIdOf = (req: { params: object }) => (req.params as { postId: string }).postId;
 
   router.post("/", contentRateLimit, async (req, res) => {
-    const result = await createComment(req.user!.id, postIdOf(req), { text: req.body?.text });
+    const result = await createComment(req.user!, postIdOf(req), { text: req.body?.text });
     if (!result.ok) {
       if (result.reason === "no-such-post") res.status(404).json({ error: "That Post doesn't exist." });
       else res.status(400).json({ error: result.message });

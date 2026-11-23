@@ -6,6 +6,7 @@ import { discardStoredFile, type ImageStore, type StoredImage, storeImage } from
 import { makeRoomFor, StorageFullError } from "../images/storage-budget.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { isRecordNotFound, prisma } from "../lib/prisma.js";
+import { type ContentAuthor, containsLink, GUEST_LINK_MESSAGE } from "../moderation/links.js";
 import { containsBannedText } from "../moderation/moderation.js";
 import { toUserLabel, type UserLabel, userLabelSelect } from "../profiles/user-label.js";
 
@@ -64,12 +65,13 @@ function toPost({ _count, comments, likes, author, ...post }: SelectedPost): Pos
 
 export type PostCreateResult = { ok: true; post: Post } | { ok: false; message: string };
 
-/** Create a Post by the User with this id from its text, an uploaded image, or both, after checking them. */
+/** Create a Post by this User from its text, an uploaded image, or both, after checking them. */
 export async function createPost(
   images: ImageStore,
-  authorId: string,
+  author: ContentAuthor,
   input: { text: unknown; image: Buffer | undefined },
 ): Promise<PostCreateResult> {
+  const authorId = author.id;
   const text = typeof input.text === "string" ? input.text.trim() : "";
   if (text.length > MAX_POST_TEXT_LENGTH) {
     return { ok: false, message: `A Post's text can be at most ${MAX_POST_TEXT_LENGTH} characters.` };
@@ -79,6 +81,9 @@ export async function createPost(
   }
   if (containsBannedText(text)) {
     return { ok: false, message: "That Post isn't allowed. Please reword it." };
+  }
+  if (author.isGuest && containsLink(text)) {
+    return { ok: false, message: GUEST_LINK_MESSAGE };
   }
 
   let image: StoredImage | undefined;

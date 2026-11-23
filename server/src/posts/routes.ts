@@ -15,7 +15,7 @@ export function createPostsRouter({ contentRateLimit, images }: PostsRouterOptio
 
   // JSON for a text-only Post; multipart (text and image fields) when it has an image.
   router.post("/", contentRateLimit, acceptImageUpload, async (req, res) => {
-    const result = await createPost(images, req.user!.id, { text: req.body?.text, image: req.file?.buffer });
+    const result = await createPost(images, req.user!, { text: req.body?.text, image: req.file?.buffer });
     if (!result.ok) {
       res.status(400).json({ error: result.message });
       return;
