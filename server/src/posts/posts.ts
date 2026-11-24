@@ -1,9 +1,7 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { type Comment, commentSelect, toComment } from "../comments/comments.js";
-import { UnreadableImageError } from "../images/compress.js";
 import type { ImageStorage } from "../images/image-storage.js";
-import { discardStoredFile, type ImageStore, type StoredImage, storeImage } from "../images/images.js";
-import { makeRoomFor, StorageFullError } from "../images/storage-budget.js";
+import { discardStoredFile, type ImageStore, storePostImage } from "../images/images.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { isRecordNotFound, prisma } from "../lib/prisma.js";
 import { type ContentAuthor, containsLink, GUEST_LINK_MESSAGE } from "../moderation/links.js";
@@ -87,35 +85,14 @@ export async function createPost(
     return { ok: false, message: GUEST_LINK_MESSAGE };
   }
 
-  let image: StoredImage | undefined;
-  try {
-    image = input.image && (await storeImage(images.storage, input.image, "post"));
-  } catch (error) {
-    if (error instanceof UnreadableImageError) return { ok: false, message: error.message };
-    throw error;
-  }
+  const data = { author: { connect: { id: authorId } }, text };
+  const select = postSelect(authorId);
+  if (!input.image) return { ok: true, post: toPost(await prisma.post.create({ data, select })) };
 
-  let committed: { post: SelectedPost; evicted: string[] };
-  try {
-    committed = await prisma.$transaction(async (tx) => {
-      // The new file is already stored, so nothing is evicted unless its Post is saved too (ADR-0003).
-      const evicted = image ? await makeRoomFor(tx, image.bytes, images.budgetBytes) : [];
-      const post = await tx.post.create({
-        data: { author: { connect: { id: authorId } }, text, ...(image && { image: { create: image } }) },
-        select: postSelect(authorId),
-      });
-      return { post, evicted };
-    });
-  } catch (error) {
-    // Nothing committed, so no file was evicted; don't leave a stored file that no row points at.
-    if (image) await discardStoredFile(images.storage, image.providerId);
-    if (error instanceof StorageFullError) return { ok: false, message: error.message };
-    throw error;
-  }
-
-  // The evicted rows are gone, so their files go too; failures are only logged.
-  for (const providerId of committed.evicted) await discardStoredFile(images.storage, providerId);
-  return { ok: true, post: toPost(committed.post) };
+  const stored = await storePostImage(images, input.image, (tx, image) =>
+    tx.post.create({ data: { ...data, image: { create: image } }, select }),
+  );
+  return stored.ok ? { ok: true, post: toPost(stored.value) } : stored;
 }
 
 /** The Post with this id as the User with this id sees it, or null if there is none. */

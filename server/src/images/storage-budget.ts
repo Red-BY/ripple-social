@@ -11,21 +11,27 @@ export class StorageFullError extends Error {
 }
 
 /** Serializes budget checks, so concurrent uploads see each other's Image rows and never pick the same Post images. */
-const EVICTION_LOCK_KEY = 0x1a6e5;
+const BUDGET_LOCK_KEY = 0x1a6e5;
 
 /**
- * Make room for a new image of this many bytes within the storage budget (ADR-0003), inside the transaction
- * that then writes the new Image row: if the stored images plus the new one would exceed the budget, evict the
- * oldest Post images, by any author, until it fits (skipping any that take no storage). An evicted Post keeps everything else and records when it
- * lost its image. Avatars count toward the budget but are never evicted.
+ * Lock the storage budget until the transaction ends. Every transaction that writes a new Image row takes it
+ * before anything else, so they all lock in the same order and take turns.
+ */
+export async function lockStorageBudget(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BUDGET_LOCK_KEY})`;
+}
+
+/**
+ * Make room for a new image of this many bytes within the storage budget (ADR-0003), inside a transaction that
+ * holds lockStorageBudget and then writes the new Image row: if the stored images plus the new one would exceed
+ * the budget, evict the oldest Post images, by any author, until it fits (skipping any that take no storage). An
+ * evicted Post keeps everything else and records when it lost its image. Avatars count toward the budget but are
+ * never evicted.
  *
- * Holds a lock until the transaction ends, so the check and the new row are one step for concurrent uploads.
  * Returns the provider ids of the evicted files, for the caller to delete once the transaction commits.
  * Throws StorageFullError, evicting nothing, if even removing every Post image wouldn't be enough.
  */
 export async function makeRoomFor(tx: Prisma.TransactionClient, bytes: number, budgetBytes: number): Promise<string[]> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${EVICTION_LOCK_KEY})`;
-
   const [usage] = await tx.$queryRaw<[{ used: bigint }]>`SELECT COALESCE(SUM(bytes), 0)::bigint AS used FROM "Image"`;
   const excess = Number(usage.used) + bytes - budgetBytes;
   if (excess <= 0) return [];
