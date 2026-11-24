@@ -1,7 +1,6 @@
 import { takeDownComment } from "../comments/comments.js";
 import type { ImageStorage } from "../images/image-storage.js";
-import { discardStoredFile } from "../images/images.js";
-import { prisma } from "../lib/prisma.js";
+import { deleteWithImages } from "../images/images.js";
 import { takeDownPost } from "../posts/posts.js";
 
 export type AdminDeleteResult = { ok: boolean; message: string };
@@ -37,25 +36,19 @@ export async function adminDelete(imageStorage: ImageStorage, args: readonly str
 
 /**
  * Delete the User with this Username (any letter case): their Posts, Comments, Likes, Follows, and Follow
- * Requests cascade; their avatar and Post images, and their sessions, are deleted here. False if there was none.
+ * Requests cascade; their avatar and Post images go through the Image store, and their sessions are deleted here.
+ * False if there was none.
  */
-async function deleteUser(imageStorage: ImageStorage, username: string): Promise<boolean> {
-  const providerIds = await prisma.$transaction(async (tx) => {
+function deleteUser(imageStorage: ImageStorage, username: string): Promise<boolean> {
+  return deleteWithImages(imageStorage, async (tx) => {
     const user = await tx.user.findUnique({
       where: { usernameLower: username.toLowerCase() },
       select: { id: true, avatarImageId: true, posts: { where: { imageId: { not: null } }, select: { imageId: true } } },
     });
-    if (!user) return null;
-    // Image rows don't cascade from their Post or User, so collect them before those rows go.
-    const imageIds = [user.avatarImageId, ...user.posts.map((post) => post.imageId)].filter((id) => id !== null);
-    const images = await tx.image.findMany({ where: { id: { in: imageIds } }, select: { providerId: true } });
+    if (!user) return { value: false, imageIds: [] };
     await tx.user.delete({ where: { id: user.id } });
-    await tx.image.deleteMany({ where: { id: { in: imageIds } } });
     // Their session would stop resolving to a User anyway; deleting it signs them out at once and frees the row.
     await tx.$executeRaw`DELETE FROM "session" WHERE sess -> 'passport' ->> 'user' = ${user.id}`;
-    return images.map((image) => image.providerId);
+    return { value: true, imageIds: [user.avatarImageId, ...user.posts.map((post) => post.imageId)] };
   });
-  if (!providerIds) return false;
-  for (const providerId of providerIds) await discardStoredFile(imageStorage, providerId);
-  return true;
 }

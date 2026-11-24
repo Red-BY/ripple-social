@@ -1,7 +1,7 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { type Comment, commentSelect, toComment } from "../comments/comments.js";
 import type { ImageStorage } from "../images/image-storage.js";
-import { discardStoredFile, type ImageStore, storePostImage } from "../images/images.js";
+import { deleteWithImages, type ImageStore, storePostImage } from "../images/images.js";
 import { type LikeState, likeStateSelect, toLikeState } from "../likes/likes.js";
 import { isRecordNotFound, prisma } from "../lib/prisma.js";
 import { type ContentAuthor, containsLink, GUEST_LINK_MESSAGE } from "../moderation/links.js";
@@ -116,21 +116,15 @@ export function takeDownPost(imageStorage: ImageStorage, postId: string): Promis
   return deletePostWhere(imageStorage, { id: postId });
 }
 
-/** Delete the Post matching `where` (its Comments and Likes cascade), its Image row, and then its stored file. */
-async function deletePostWhere(imageStorage: ImageStorage, where: Prisma.PostWhereUniqueInput): Promise<boolean> {
-  const deleted = await prisma.$transaction(async (tx) => {
-    const post = await tx.post
-      .delete({ where, select: { image: { select: { id: true, providerId: true } } } })
-      .catch((error: unknown) => {
-        if (isRecordNotFound(error)) return null;
-        throw error;
-      });
-    if (post?.image) await tx.image.delete({ where: { id: post.image.id } });
-    return post;
+/** Delete the Post matching `where` (its Comments and Likes cascade) and its image, through the Image store. */
+function deletePostWhere(imageStorage: ImageStorage, where: Prisma.PostWhereUniqueInput): Promise<boolean> {
+  return deleteWithImages(imageStorage, async (tx) => {
+    const post = await tx.post.delete({ where, select: { imageId: true } }).catch((error: unknown) => {
+      if (isRecordNotFound(error)) return null;
+      throw error;
+    });
+    return post ? { value: true, imageIds: [post.imageId] } : { value: false, imageIds: [] };
   });
-  if (!deleted) return false;
-  if (deleted.image) await discardStoredFile(imageStorage, deleted.image.providerId);
-  return true;
 }
 
 const PAGE_SIZE = 20;

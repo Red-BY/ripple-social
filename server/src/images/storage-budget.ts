@@ -14,7 +14,7 @@ export class StorageFullError extends Error {
 const BUDGET_LOCK_KEY = 0x1a6e5;
 
 /**
- * Lock the storage budget until the transaction ends. Every transaction that writes a new Image row takes it
+ * Lock the storage budget until the transaction ends. Every transaction that writes or deletes Image rows takes it
  * before anything else, so they all lock in the same order and take turns.
  */
 export async function lockStorageBudget(tx: Prisma.TransactionClient): Promise<void> {

@@ -36,9 +36,7 @@ export function storeAvatar(images: ImageStore, userId: string, upload: Buffer):
     async free(tx) {
       // The budget lock is held, so concurrent replacements of this avatar take turns and none is left orphaned.
       const { avatarImageId } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { avatarImageId: true } });
-      if (!avatarImageId) return [];
-      const replaced = await tx.image.delete({ where: { id: avatarImageId }, select: { providerId: true } });
-      return [replaced.providerId];
+      return deleteImageRows(tx, avatarImageId ? [avatarImageId] : []);
     },
     async write(tx, image) {
       await tx.user.update({ where: { id: userId }, data: { avatarImage: { create: image } } });
@@ -99,8 +97,46 @@ async function storeImage<T>(
   return { ok: true, value: committed.value };
 }
 
+/** What a deletion run by deleteWithImages returns: its result, and the ids of the Image rows to delete with it. */
+export type DeletedRows<T> = { value: T; imageIds: readonly (string | null)[] };
+
+/**
+ * Delete rows that use Images, and those Images, in one transaction, then discard the Images' stored files.
+ * `deleteRows` deletes the caller's rows and returns the ids of the Image rows they used (nulls are skipped):
+ * Image rows don't cascade from their Post or User, so it must read the ids before deleting the rows.
+ *
+ * The transaction holds the storage budget lock, so it takes turns with storing images. The files are discarded
+ * only once it commits; a removal that fails is only logged (PRD I4).
+ */
+export async function deleteWithImages<T>(
+  storage: ImageStorage,
+  deleteRows: (tx: Prisma.TransactionClient) => Promise<DeletedRows<T>>,
+): Promise<T> {
+  const { value, providerIds } = await prisma.$transaction(async (tx) => {
+    // First, as when storing an image, so every transaction that deletes Image rows locks in the same order. (Freeing
+    // an avatar locks its Image row and then its User's; deleting the User locks them the other way round.)
+    await lockStorageBudget(tx);
+    const { value, imageIds } = await deleteRows(tx);
+    return { value, providerIds: await deleteImageRows(tx, imageIds.filter((id) => id !== null)) };
+  });
+  for (const providerId of providerIds) await discardStoredFile(storage, providerId);
+  return value;
+}
+
+/**
+ * Delete the Image rows with these ids, returning the provider ids of the stored files to discard once the
+ * transaction commits. Seed data's Images take no storage (their files are served from elsewhere), so they have
+ * no stored file to discard.
+ */
+async function deleteImageRows(tx: Prisma.TransactionClient, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const images = await tx.image.findMany({ where: { id: { in: ids } }, select: { providerId: true, bytes: true } });
+  await tx.image.deleteMany({ where: { id: { in: ids } } });
+  return images.filter((image) => image.bytes > 0).map((image) => image.providerId);
+}
+
 /** Delete a stored file whose row is gone (or never got written). A failure is logged, never thrown (PRD I4). */
-export async function discardStoredFile(storage: ImageStorage, providerId: string): Promise<void> {
+async function discardStoredFile(storage: ImageStorage, providerId: string): Promise<void> {
   try {
     await storage.remove(providerId);
   } catch (error) {

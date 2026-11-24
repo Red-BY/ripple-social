@@ -4,7 +4,7 @@ import { solidImage } from "../../test/images.js";
 import { resetDatabase } from "../../test/reset-database.js";
 import { prisma } from "../lib/prisma.js";
 import { compressImage } from "./compress.js";
-import { type ImageStore, storeAvatar, storePostImage } from "./images.js";
+import { deleteWithImages, type ImageStore, storeAvatar, storePostImage } from "./images.js";
 
 let storage: FakeImageStorage;
 let images: ImageStore;
@@ -123,5 +123,89 @@ describe("storeAvatar", () => {
     expect(rows.filter((row) => row.kind === "avatar")).toHaveLength(1);
     expect(rows.filter((row) => row.kind === "post")).toHaveLength(4);
     expect([...storage.files.keys()].sort()).toEqual(rows.map((row) => row.providerId).sort());
+  });
+});
+
+describe("deleteWithImages", () => {
+  it("deletes the Image rows the deleted rows used, then discards their files", async () => {
+    const posted = await postImage();
+    const postId = posted.ok ? posted.value : "";
+
+    const result = await deleteWithImages(storage, async (tx) => {
+      const post = await tx.post.delete({ where: { id: postId }, select: { imageId: true } });
+      return { value: "deleted", imageIds: [post.imageId] };
+    });
+
+    expect(result).toBe("deleted");
+    expect(await prisma.post.count()).toBe(0);
+    expect(await prisma.image.count()).toBe(0);
+    expect(storage.files.size).toBe(0);
+  });
+
+  it("keeps the Image rows and their files when the deletion fails", async () => {
+    const posted = await postImage();
+    const postId = posted.ok ? posted.value : "";
+    const failure = new Error("The Post couldn't be deleted.");
+
+    const deleting = deleteWithImages(storage, async (tx) => {
+      await tx.post.delete({ where: { id: postId } });
+      throw failure;
+    });
+
+    await expect(deleting).rejects.toBe(failure);
+    expect(await prisma.post.count()).toBe(1);
+    expect(await prisma.image.count()).toBe(1);
+    expect(storage.files.size).toBe(1);
+  });
+
+  it("only logs a failure to discard a deleted Image's file", async () => {
+    const posted = await postImage();
+    const postId = posted.ok ? posted.value : "";
+    storage.failRemovals = true;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await deleteWithImages(storage, async (tx) => {
+      const post = await tx.post.delete({ where: { id: postId }, select: { imageId: true } });
+      return { value: "deleted", imageIds: [post.imageId] };
+    });
+
+    expect(result).toBe("deleted");
+    expect(logged).toHaveBeenCalledOnce();
+    expect(await prisma.image.count()).toBe(0);
+  });
+
+  it("deletes seed Images' rows without asking image storage to remove a file they never had", async () => {
+    const user = await prisma.user.update({
+      where: { id: authorId },
+      data: { avatarImage: { create: { providerId: "seed/avatar", url: "https://stock.test/a.jpg", bytes: 0, kind: "avatar" } } },
+      select: { avatarImageId: true },
+    });
+    const removed = vi.spyOn(storage, "remove");
+
+    await deleteWithImages(storage, async (tx) => {
+      await tx.user.delete({ where: { id: authorId } });
+      return { value: undefined, imageIds: [user.avatarImageId, null] };
+    });
+
+    expect(await prisma.image.count()).toBe(0);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it("takes turns with concurrent avatar replacements, so deleting their User leaves no file behind", async () => {
+    await storeAvatar(images, authorId, upload);
+
+    // An avatar stored after its User is gone fails, as it should; only the deletion has to succeed.
+    const [, , deleted] = await Promise.allSettled([
+      storeAvatar(images, authorId, upload),
+      storeAvatar(images, authorId, upload),
+      deleteWithImages(storage, async (tx) => {
+        const user = await tx.user.delete({ where: { id: authorId }, select: { avatarImageId: true } });
+        return { value: "deleted", imageIds: [user.avatarImageId] };
+      }),
+    ]);
+
+    expect(deleted).toEqual({ status: "fulfilled", value: "deleted" });
+    expect(await prisma.image.count()).toBe(0);
+    expect(storage.files.size).toBe(0);
   });
 });
