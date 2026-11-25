@@ -5,6 +5,7 @@ import { Page } from "@/components/Page";
 import { PostComposer } from "@/components/PostComposer";
 import { openedFeeds } from "@/lib/opened-feeds";
 import { FEEDS, fetchFeed, type Feed, type Post } from "@/lib/posts";
+import { useFeedScroll } from "@/lib/use-feed-scroll";
 import { type PagedList, usePagedList } from "@/lib/use-paged-list";
 import { cn } from "@/lib/utils";
 
@@ -37,23 +38,29 @@ export function HomePage() {
     currentFeed.current = feed;
   });
 
+  // Each Feed's own scroll position while the reader stays on the home page, restored on switching back to it.
+  const scroll = useFeedScroll(feed);
+
   function showFeed(next: Feed) {
     setSearchParams(next === "discover" ? {} : { feed: next });
   }
 
   function handlePosted(post: Post) {
     // Your own Posts appear only in the Following Feed: add it to the top there (if Following is still loading, or
-    // never opened, its first page will include it), then go there.
+    // never opened, its first page will include it), then go there, at its top where the Post shows.
     lists.following.addItem(post, (listed) => listed.id === post.id);
-    if (currentFeed.current !== "following") showFeed("following");
+    if (currentFeed.current !== "following") {
+      scroll.forget("following");
+      showFeed("following");
+    }
   }
 
   return (
     <Page>
       <h1 className="sr-only">Home</h1>
       {/* No gaps: the tabs, composer, and Feed read as one column, like Posts in a Feed. */}
-      <div>
-        <div role="tablist" aria-label="Feeds" className="sticky top-14 z-[5] -mx-4 flex border-b bg-background/85 px-4 backdrop-blur">
+      <div ref={scroll.column}>
+        <div ref={scroll.tabs} role="tablist" aria-label="Feeds" className="sticky top-14 z-[5] -mx-4 flex border-b bg-background/85 px-4 backdrop-blur">
           {FEEDS.map((tab) => (
             <button
               key={tab}
