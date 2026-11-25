@@ -42,16 +42,18 @@ type FeedPostsProps = {
   feed: Feed;
   /** The Feed's Posts, paged through by whoever renders it (the home page, which adds the Posts you write). */
   list: PagedList<Post>;
+  /** Whether the Feed is on screen; a hidden one (the home page keeps the other tab's Feed) never loads more. */
+  active: boolean;
 };
 
 /** One Feed, newest first; the next page loads as the reader scrolls to the bottom. */
-export function FeedPosts({ feed, list }: FeedPostsProps) {
+export function FeedPosts({ feed, list, active }: FeedPostsProps) {
   const { state, loadMore, retry, removeItem } = list;
   const sentinel = useRef<HTMLDivElement>(null);
 
   // Infinite scroll: fetch the next page when the sentinel below the last Post comes into view.
   // After a failure it waits for the "Load more" button, so a broken connection doesn't retry in a loop.
-  const canAutoLoad = cursorToLoadMore(state) !== null && state.status === "loaded" && !state.moreFailed;
+  const canAutoLoad = active && cursorToLoadMore(state) !== null && state.status === "loaded" && !state.moreFailed;
   useEffect(() => {
     const element = sentinel.current;
     if (!element || !canAutoLoad) return;

@@ -25,8 +25,12 @@ export type PagedList<T> = {
  * Pages through a server list: loads the first page whenever `fetchPage` changes (wrap it in useCallback
  * keyed on what it fetches), then `loadMore` appends the next. A response that arrives after the list
  * has moved on, to a new `fetchPage`, a retry, or leaving the page, is ignored.
+ * While `enabled` is false (say, a Feed whose tab hasn't been opened) it fetches nothing and stays loading.
  */
-export function usePagedList<T>(fetchPage: (cursor?: string) => Promise<PagedItems<T>>): PagedList<T> {
+export function usePagedList<T>(
+  fetchPage: (cursor?: string) => Promise<PagedItems<T>>,
+  { enabled = true }: { enabled?: boolean } = {},
+): PagedList<T> {
   const [state, dispatch] = useReducer(pagedList<T>, { status: "loading" });
   const reset = useCallback(() => dispatch({ type: "firstPageRequested" }), []);
   const { attempt, retry } = useRetry(reset);
@@ -51,6 +55,7 @@ export function usePagedList<T>(fetchPage: (cursor?: string) => Promise<PagedIte
   }
 
   useEffect(() => {
+    if (!enabled) return;
     const current = ++generation.current;
     dispatch({ type: "firstPageRequested" });
     fetchPage()
@@ -64,7 +69,7 @@ export function usePagedList<T>(fetchPage: (cursor?: string) => Promise<PagedIte
     return () => {
       generation.current++;
     };
-  }, [fetchPage, attempt]);
+  }, [fetchPage, attempt, enabled]);
 
   const cursor = cursorToLoadMore(state);
   const loadMore = useCallback(async () => {

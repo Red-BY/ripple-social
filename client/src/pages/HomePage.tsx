@@ -1,24 +1,36 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { FeedPosts } from "@/components/FeedPosts";
 import { Page } from "@/components/Page";
 import { PostComposer } from "@/components/PostComposer";
+import { openedFeeds } from "@/lib/opened-feeds";
 import { FEEDS, fetchFeed, type Feed, type Post } from "@/lib/posts";
-import { usePagedList } from "@/lib/use-paged-list";
+import { type PagedList, usePagedList } from "@/lib/use-paged-list";
 import { cn } from "@/lib/utils";
 
 const TAB_LABELS: Record<Feed, string> = { discover: "Discover", following: "Following" };
+
+/** One Feed's Posts, fetched only once `opened`; kept for as long as the home page is, so a Load more still lands after switching tabs. */
+function useFeedList(feed: Feed, opened: boolean) {
+  const fetchPage = useCallback(
+    (cursor?: string) => fetchFeed(feed, cursor).then(({ posts, nextCursor }) => ({ items: posts, nextCursor })),
+    [feed],
+  );
+  return usePagedList(fetchPage, { enabled: opened });
+}
 
 /** The home page: Discover Feed (the default) and Following Feed tabs, with the Post composer heading the Feed. */
 export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const feed: Feed = searchParams.get("feed") === "following" ? "following" : "discover";
-  // Keyed on the Feed, so switching tabs starts the other Feed afresh and a late page of one never lands in the other.
-  const fetchPage = useCallback(
-    (cursor?: string) => fetchFeed(feed, cursor).then(({ posts, nextCursor }) => ({ items: posts, nextCursor })),
-    [feed],
-  );
-  const list = usePagedList(fetchPage);
+  // Each Feed loads on its first visit and stays rendered, hidden while its tab is inactive, so switching back is instant.
+  const [openedSoFar, setOpenedSoFar] = useState<readonly Feed[]>([]);
+  const opened = openedFeeds(openedSoFar, feed);
+  if (opened !== openedSoFar) setOpenedSoFar(opened);
+  const lists = {
+    discover: useFeedList("discover", opened.includes("discover")),
+    following: useFeedList("following", opened.includes("following")),
+  } satisfies Record<Feed, PagedList<Post>>;
   // The Feed on screen now: a Post arrives after an await, by which time the reader may have switched tabs.
   const currentFeed = useRef(feed);
   useLayoutEffect(() => {
@@ -30,9 +42,10 @@ export function HomePage() {
   }
 
   function handlePosted(post: Post) {
-    // Your own Posts appear only in the Following Feed: add it there, or go there, whose first page will include it.
-    if (currentFeed.current === "following") list.addItem(post, (listed) => listed.id === post.id);
-    else showFeed("following");
+    // Your own Posts appear only in the Following Feed: add it to the top there (if Following is still loading, or
+    // never opened, its first page will include it), then go there.
+    lists.following.addItem(post, (listed) => listed.id === post.id);
+    if (currentFeed.current !== "following") showFeed("following");
   }
 
   return (
@@ -48,7 +61,7 @@ export function HomePage() {
               role="tab"
               id={`feed-tab-${tab}`}
               aria-selected={feed === tab}
-              aria-controls="feed-panel"
+              aria-controls={`feed-panel-${tab}`}
               onClick={() => showFeed(tab)}
               className={cn(
                 "-mb-px flex-1 border-b-2 px-4 py-2 text-sm font-medium transition-colors",
@@ -62,9 +75,11 @@ export function HomePage() {
           ))}
         </div>
         <PostComposer onPosted={handlePosted} />
-        <section id="feed-panel" role="tabpanel" aria-labelledby={`feed-tab-${feed}`}>
-          <FeedPosts feed={feed} list={list} />
-        </section>
+        {FEEDS.map((tab) => (
+          <section key={tab} id={`feed-panel-${tab}`} role="tabpanel" aria-labelledby={`feed-tab-${tab}`} hidden={tab !== feed}>
+            {opened.includes(tab) && <FeedPosts feed={tab} list={lists[tab]} active={tab === feed} />}
+          </section>
+        ))}
       </div>
     </Page>
   );
