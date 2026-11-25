@@ -14,6 +14,8 @@ export function usePagedList<T>(fetchPage: (cursor?: string) => Promise<PagedIte
   retry: () => void;
   /** Change the loaded items in place, such as one whose Follow changed, keeping the next cursor. */
   changeItems: (change: (items: T[]) => T[]) => void;
+  /** Remove a loaded item, such as a deleted Post: the very item the list rendered, keeping the next cursor. */
+  removeItem: (item: T) => void;
 } {
   const [state, dispatch] = useReducer(pagedList<T>, { status: "loading" });
   const reset = useCallback(() => dispatch({ type: "firstPageRequested" }), []);
@@ -52,5 +54,7 @@ export function usePagedList<T>(fetchPage: (cursor?: string) => Promise<PagedIte
 
   const changeItems = useCallback((change: (items: T[]) => T[]) => dispatch({ type: "itemsChanged", change }), []);
 
-  return { state, loadMore, retry, changeItems };
+  const removeItem = useCallback((item: T) => dispatch({ type: "itemRemoved", item }), []);
+
+  return { state, loadMore, retry, changeItems, removeItem };
 }

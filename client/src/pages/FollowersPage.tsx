@@ -20,12 +20,8 @@ export function FollowersPage() {
     (cursor?: string) => fetchFollowers(username, cursor).then(({ users, nextCursor }) => ({ items: users, nextCursor })),
     [username],
   );
-  const { state, loadMore, retry, changeItems } = usePagedList(fetchPage);
+  const { state, loadMore, retry, removeItem } = usePagedList(fetchPage);
   const notFound = state.status === "error" && state.error instanceof ApiError && state.error.status === 404;
-
-  function dropFollower(follower: string) {
-    changeItems((followers) => followers.filter((user) => user.username !== follower));
-  }
 
   return (
     <Page
@@ -54,7 +50,7 @@ export function FollowersPage() {
               {state.items.map((follower) => (
                 <UserRow key={follower.username} user={follower}>
                   {isOwn && (
-                    <RemoveFollowerButton username={follower.username} onRemoved={() => dropFollower(follower.username)} />
+                    <RemoveFollowerButton username={follower.username} onRemoved={() => removeItem(follower)} />
                   )}
                 </UserRow>
               ))}

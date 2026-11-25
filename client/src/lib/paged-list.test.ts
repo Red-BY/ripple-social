@@ -55,9 +55,33 @@ describe("pagedList", () => {
     expect(state).toEqual({ status: "loaded", items: ["ada"], nextCursor: null, loadingMore: false, moreFailed: false });
   });
 
-  it("lets the page change its loaded items, such as removing one, without losing its place", () => {
+  it("removes a loaded item, such as a deleted Post, keeping its place in the list", () => {
+    const ada = { name: "ada" };
+    const bo = { name: "bo" };
+    const cy = { name: "cy" };
+    const firstPage = pagedList<{ name: string }>(
+      { status: "loading" },
+      { type: "firstPageLoaded", page: { items: [ada, bo, cy], nextCursor: "cy" } },
+    );
+    const state = pagedList(firstPage, { type: "itemRemoved", item: bo });
+    expect(state).toEqual({ status: "loaded", items: [ada, cy], nextCursor: "cy", loadingMore: false, moreFailed: false });
+  });
+
+  it("removes only the item it's given, even when another looks the same", () => {
+    const first = { name: "ada" };
+    const lookalike = { name: "ada" };
+    const firstPage = pagedList<{ name: string }>(
+      { status: "loading" },
+      { type: "firstPageLoaded", page: { items: [first, lookalike], nextCursor: null } },
+    );
+    const state = pagedList(firstPage, { type: "itemRemoved", item: lookalike });
+    expect(state.status === "loaded" && state.items).toStrictEqual([first]);
+    expect(state.status === "loaded" && state.items[0]).toBe(first);
+  });
+
+  it("lets the page change its loaded items, such as updating one, without losing its place", () => {
     const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
-    const state = pagedList(firstPage, { type: "itemsChanged", change: (items) => items.filter((item) => item !== "ada") });
-    expect(state).toEqual({ status: "loaded", items: ["bo"], nextCursor: "bo", loadingMore: false, moreFailed: false });
+    const state = pagedList(firstPage, { type: "itemsChanged", change: (items) => items.map((item) => (item === "ada" ? "ada!" : item)) });
+    expect(state).toEqual({ status: "loaded", items: ["ada!", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: false });
   });
 });

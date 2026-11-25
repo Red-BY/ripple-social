@@ -15,7 +15,8 @@ export type PagedListEvent<T> =
   | { type: "loadMoreStarted" }
   | { type: "moreLoaded"; page: PagedItems<T> }
   | { type: "loadMoreFailed" }
-  | { type: "itemsChanged"; change: (items: T[]) => T[] };
+  | { type: "itemsChanged"; change: (items: T[]) => T[] }
+  | { type: "itemRemoved"; item: T };
 
 /** The paged list after an event. */
 export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>): PagedListState<T> {
@@ -36,5 +37,7 @@ export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>)
       return state.status === "loaded" ? { ...state, loadingMore: false, moreFailed: true } : state;
     case "itemsChanged":
       return state.status === "loaded" ? { ...state, items: event.change(state.items) } : state;
+    case "itemRemoved":
+      return state.status === "loaded" ? { ...state, items: state.items.filter((item) => item !== event.item) } : state;
   }
 }
