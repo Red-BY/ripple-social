@@ -16,7 +16,9 @@ export type PagedListEvent<T> =
   | { type: "moreLoaded"; page: PagedItems<T> }
   | { type: "loadMoreFailed" }
   | { type: "itemsChanged"; change: (items: T[]) => T[] }
-  | { type: "itemRemoved"; item: T };
+  | { type: "itemRemoved"; item: T }
+  /** isListed: whether a loaded item is the one being added, so it isn't listed twice. */
+  | { type: "itemAdded"; item: T; isListed?: (listed: T) => boolean };
 
 /** The paged list after an event. */
 export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>): PagedListState<T> {
@@ -39,5 +41,13 @@ export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>)
       return state.status === "loaded" ? { ...state, items: event.change(state.items) } : state;
     case "itemRemoved":
       return state.status === "loaded" ? { ...state, items: state.items.filter((item) => item !== event.item) } : state;
+    case "itemAdded":
+      if (state.status !== "loaded" || (event.isListed && state.items.some(event.isListed))) return state;
+      return { ...state, items: [event.item, ...state.items] };
   }
+}
+
+/** The cursor of the page Load more should fetch next, or null when it shouldn't fetch: none loaded yet, none left, or one already loading. */
+export function cursorToLoadMore<T>(state: PagedListState<T>): string | null {
+  return state.status === "loaded" && !state.loadingMore ? state.nextCursor : null;
 }

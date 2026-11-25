@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { FeedPosts } from "@/components/FeedPosts";
 import { Page } from "@/components/Page";
 import { PostComposer } from "@/components/PostComposer";
-import { FEEDS, type Feed, type Post } from "@/lib/posts";
+import { FEEDS, fetchFeed, type Feed, type Post } from "@/lib/posts";
+import { usePagedList } from "@/lib/use-paged-list";
 import { cn } from "@/lib/utils";
 
 const TAB_LABELS: Record<Feed, string> = { discover: "Discover", following: "Following" };
@@ -12,17 +13,26 @@ const TAB_LABELS: Record<Feed, string> = { discover: "Discover", following: "Fol
 export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const feed: Feed = searchParams.get("feed") === "following" ? "following" : "discover";
-  const [justPosted, setJustPosted] = useState<Post | null>(null);
-  const clearJustPosted = useCallback(() => setJustPosted(null), []);
+  // Keyed on the Feed, so switching tabs starts the other Feed afresh and a late page of one never lands in the other.
+  const fetchPage = useCallback(
+    (cursor?: string) => fetchFeed(feed, cursor).then(({ posts, nextCursor }) => ({ items: posts, nextCursor })),
+    [feed],
+  );
+  const list = usePagedList(fetchPage);
+  // The Feed on screen now: a Post arrives after an await, by which time the reader may have switched tabs.
+  const currentFeed = useRef(feed);
+  useLayoutEffect(() => {
+    currentFeed.current = feed;
+  });
 
   function showFeed(next: Feed) {
     setSearchParams(next === "discover" ? {} : { feed: next });
   }
 
   function handlePosted(post: Post) {
-    setJustPosted(post);
-    // Your own Posts appear only in the Following Feed, so go there to show it.
-    if (feed !== "following") showFeed("following");
+    // Your own Posts appear only in the Following Feed: add it there, or go there, whose first page will include it.
+    if (currentFeed.current === "following") list.addItem(post, (listed) => listed.id === post.id);
+    else showFeed("following");
   }
 
   return (
@@ -53,13 +63,7 @@ export function HomePage() {
         </div>
         <PostComposer onPosted={handlePosted} />
         <section id="feed-panel" role="tabpanel" aria-labelledby={`feed-tab-${feed}`}>
-          {/* Your own Posts belong only in the Following Feed. */}
-          <FeedPosts
-            key={feed}
-            feed={feed}
-            justPosted={feed === "following" ? justPosted : null}
-            onJustPostedShown={clearJustPosted}
-          />
+          <FeedPosts feed={feed} list={list} />
         </section>
       </div>
     </Page>

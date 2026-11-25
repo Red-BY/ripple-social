@@ -1,16 +1,12 @@
 import { Compass, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorState, PostListSkeleton, Spinner } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { fetchFeed, type Feed, type Post } from "@/lib/posts";
-import { useRetry } from "@/lib/use-retry";
-
-type State =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "loaded"; posts: Post[]; nextCursor: string | null; loadingMore: boolean; moreFailed: boolean };
+import { cursorToLoadMore } from "@/lib/paged-list";
+import type { Feed, Post } from "@/lib/posts";
+import type { PagedList } from "@/lib/use-paged-list";
 
 /** What an empty Feed says, and where it points instead. */
 function EmptyFeed({ feed }: { feed: Feed }) {
@@ -42,71 +38,20 @@ function EmptyFeed({ feed }: { feed: Feed }) {
 }
 
 type FeedPostsProps = {
-  /** Fixed for the component's lifetime: render each Feed with its own key, so one Feed's pages never land in another. */
+  /** Which Feed `list` pages through, for what an empty one says. */
   feed: Feed;
-  /** A Post the signed-in User just wrote, to show at the top even if the first page was fetched before it existed. */
-  justPosted: Post | null;
-  /** Called once justPosted is on screen, so it isn't shown again (say, after the author deletes it). */
-  onJustPostedShown: () => void;
+  /** The Feed's Posts, paged through by whoever renders it (the home page, which adds the Posts you write). */
+  list: PagedList<Post>;
 };
 
 /** One Feed, newest first; the next page loads as the reader scrolls to the bottom. */
-export function FeedPosts({ feed, justPosted, onJustPostedShown }: FeedPostsProps) {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const { attempt, retry } = useRetry(() => setState({ status: "loading" }));
+export function FeedPosts({ feed, list }: FeedPostsProps) {
+  const { state, loadMore, retry, removeItem } = list;
   const sentinel = useRef<HTMLDivElement>(null);
-  const loadingMore = useRef(false);
-
-  useEffect(() => {
-    let current = true;
-    fetchFeed(feed)
-      .then(
-        ({ posts, nextCursor }) =>
-          current && setState({ status: "loaded", posts, nextCursor, loadingMore: false, moreFailed: false }),
-      )
-      .catch((error: unknown) => {
-        console.error(error);
-        if (current) setState({ status: "error" });
-      });
-    return () => {
-      current = false;
-    };
-  }, [feed, attempt]);
-
-  // Shown once the first page is in; until then it waits, since that page may predate it.
-  useEffect(() => {
-    if (!justPosted || state.status !== "loaded") return;
-    setState((previous) =>
-      previous.status === "loaded" && !previous.posts.some((p) => p.id === justPosted.id)
-        ? { ...previous, posts: [justPosted, ...previous.posts] }
-        : previous,
-    );
-    onJustPostedShown();
-  }, [justPosted, state.status, onJustPostedShown]);
-
-  const nextCursor = state.status === "loaded" ? state.nextCursor : null;
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore.current) return;
-    loadingMore.current = true;
-    setState((previous) => (previous.status === "loaded" ? { ...previous, loadingMore: true, moreFailed: false } : previous));
-    try {
-      const page = await fetchFeed(feed, nextCursor);
-      setState((previous) =>
-        previous.status === "loaded"
-          ? { ...previous, posts: [...previous.posts, ...page.posts], nextCursor: page.nextCursor, loadingMore: false }
-          : previous,
-      );
-    } catch (error) {
-      console.error(error);
-      setState((previous) => (previous.status === "loaded" ? { ...previous, loadingMore: false, moreFailed: true } : previous));
-    } finally {
-      loadingMore.current = false;
-    }
-  }, [feed, nextCursor]);
 
   // Infinite scroll: fetch the next page when the sentinel below the last Post comes into view.
   // After a failure it waits for the "Load more" button, so a broken connection doesn't retry in a loop.
-  const canAutoLoad = state.status === "loaded" && state.nextCursor !== null && !state.loadingMore && !state.moreFailed;
+  const canAutoLoad = cursorToLoadMore(state) !== null && state.status === "loaded" && !state.moreFailed;
   useEffect(() => {
     const element = sentinel.current;
     if (!element || !canAutoLoad) return;
@@ -120,12 +65,6 @@ export function FeedPosts({ feed, justPosted, onJustPostedShown }: FeedPostsProp
     return () => observer.disconnect();
   }, [canAutoLoad, loadMore]);
 
-  function removePost(deleted: Post) {
-    setState((previous) =>
-      previous.status === "loaded" ? { ...previous, posts: previous.posts.filter((p) => p.id !== deleted.id) } : previous,
-    );
-  }
-
   if (state.status === "loading") return <PostListSkeleton />;
   if (state.status === "error") {
     return (
@@ -138,14 +77,14 @@ export function FeedPosts({ feed, justPosted, onJustPostedShown }: FeedPostsProp
 
   return (
     <div className="flex flex-col gap-4">
-      {state.posts.length === 0 ? (
+      {state.items.length === 0 ? (
         <div className="pt-4">
           <EmptyFeed feed={feed} />
         </div>
       ) : (
         <div>
-          {state.posts.map((post) => (
-            <PostCard key={post.id} post={post} onDeleted={removePost} />
+          {state.items.map((post) => (
+            <PostCard key={post.id} post={post} onDeleted={removeItem} />
           ))}
         </div>
       )}

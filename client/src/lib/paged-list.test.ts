@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pagedList, type PagedListState } from "./paged-list";
+import { cursorToLoadMore, pagedList, type PagedListState } from "./paged-list";
 
 const loading: PagedListState<string> = { status: "loading" };
 
@@ -83,5 +83,39 @@ describe("pagedList", () => {
     const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
     const state = pagedList(firstPage, { type: "itemsChanged", change: (items) => items.map((item) => (item === "ada" ? "ada!" : item)) });
     expect(state).toEqual({ status: "loaded", items: ["ada!", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: false });
+  });
+
+  it("adds an item, such as a Post just written, to the top of the loaded list, keeping the next cursor", () => {
+    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["bo", "cy"], nextCursor: "cy" } });
+    const state = pagedList(firstPage, { type: "itemAdded", item: "ada" });
+    expect(state).toEqual({ status: "loaded", items: ["ada", "bo", "cy"], nextCursor: "cy", loadingMore: false, moreFailed: false });
+  });
+
+  it("doesn't add an item that's already listed, such as a Post the first page fetched after it was written", () => {
+    const firstPage = pagedList<{ id: string }>(
+      { status: "loading" },
+      { type: "firstPageLoaded", page: { items: [{ id: "ada" }, { id: "bo" }], nextCursor: null } },
+    );
+    const state = pagedList(firstPage, { type: "itemAdded", item: { id: "ada" }, isListed: (listed) => listed.id === "ada" });
+    expect(state).toBe(firstPage);
+  });
+});
+
+describe("cursorToLoadMore", () => {
+  it("offers the next page's cursor once a page with more after it has loaded", () => {
+    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
+    expect(cursorToLoadMore(firstPage)).toBe("bo");
+  });
+
+  it("refuses to load more while a load is in flight, so the same page is never requested twice", () => {
+    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
+    const loadingMore = pagedList(firstPage, { type: "loadMoreStarted" });
+    expect(cursorToLoadMore(loadingMore)).toBeNull();
+  });
+
+  it("refuses to load more before the first page or after the last", () => {
+    expect(cursorToLoadMore(loading)).toBeNull();
+    const lastPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: null } });
+    expect(cursorToLoadMore(lastPage)).toBeNull();
   });
 });
