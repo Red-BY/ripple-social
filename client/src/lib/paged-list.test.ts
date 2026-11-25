@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cursorToLoadMore, pagedList, type PagedListState } from "./paged-list";
+import { cursorToLoadMore, pagedList, type PagedListState, retriesOnReturn } from "./paged-list";
 
 const loading: PagedListState<string> = { status: "loading" };
 
@@ -117,5 +117,24 @@ describe("cursorToLoadMore", () => {
     expect(cursorToLoadMore(loading)).toBeNull();
     const lastPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: null } });
     expect(cursorToLoadMore(lastPage)).toBeNull();
+  });
+});
+
+describe("retriesOnReturn", () => {
+  const loading: PagedListState<string> = { status: "loading" };
+
+  it("retries a list whose first page failed, so returning to it doesn't show the stale error", () => {
+    expect(retriesOnReturn(pagedList(loading, { type: "firstPageFailed", error: new Error("offline") }))).toBe(true);
+  });
+
+  it("leaves a loaded list as it was, even when its Load more failed, so it waits for the Load more button", () => {
+    const loaded = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: "bo" } });
+    expect(retriesOnReturn(loaded)).toBe(false);
+    const moreFailed = pagedList(pagedList(loaded, { type: "loadMoreStarted" }), { type: "loadMoreFailed" });
+    expect(retriesOnReturn(moreFailed)).toBe(false);
+  });
+
+  it("leaves a list whose first page is still loading to finish", () => {
+    expect(retriesOnReturn(loading)).toBe(false);
   });
 });

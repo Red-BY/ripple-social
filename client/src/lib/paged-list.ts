@@ -51,3 +51,12 @@ export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>)
 export function cursorToLoadMore<T>(state: PagedListState<T>): string | null {
   return state.status === "loaded" && !state.loadingMore ? state.nextCursor : null;
 }
+
+/**
+ * Whether coming back to a list kept off screen (a Feed whose tab was inactive) fetches its first page again: only
+ * when that page failed, since it has nothing to show. A loaded list is shown as it was, even one whose Load more
+ * failed, which still waits for its "Load more" button.
+ */
+export function retriesOnReturn<T>(state: PagedListState<T>): boolean {
+  return state.status === "error";
+}

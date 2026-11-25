@@ -1,10 +1,10 @@
 import { Compass, Sparkles } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorState, PostListSkeleton, Spinner } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { cursorToLoadMore } from "@/lib/paged-list";
+import { cursorToLoadMore, retriesOnReturn } from "@/lib/paged-list";
 import type { Feed, Post } from "@/lib/posts";
 import type { PagedList } from "@/lib/use-paged-list";
 
@@ -42,7 +42,10 @@ type FeedPostsProps = {
   feed: Feed;
   /** The Feed's Posts, paged through by whoever renders it (the home page, which adds the Posts you write). */
   list: PagedList<Post>;
-  /** Whether the Feed is on screen; a hidden one (the home page keeps the other tab's Feed) never loads more. */
+  /**
+   * Whether the Feed is on screen; a hidden one (the home page keeps the other tab's Feed) never loads more, and
+   * switching back to one whose first page failed loads it again.
+   */
   active: boolean;
 };
 
@@ -50,6 +53,15 @@ type FeedPostsProps = {
 export function FeedPosts({ feed, list, active }: FeedPostsProps) {
   const { state, loadMore, retry, removeItem } = list;
   const sentinel = useRef<HTMLDivElement>(null);
+
+  // Coming back to this Feed after its first page failed tries again rather than showing the stale error. A layout
+  // effect, so the skeleton replaces the error before the Feed is painted.
+  const wasActive = useRef(active);
+  useLayoutEffect(() => {
+    const returned = active && !wasActive.current;
+    wasActive.current = active;
+    if (returned && retriesOnReturn(state)) retry();
+  }, [active, state, retry]);
 
   // Infinite scroll: fetch the next page when the sentinel below the last Post comes into view.
   // After a failure it waits for the "Load more" button, so a broken connection doesn't retry in a loop.
