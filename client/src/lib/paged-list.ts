@@ -1,0 +1,40 @@
+/** One page of a server list; nextCursor fetches the page after it and is null on the last page. */
+export type PagedItems<T> = { items: T[]; nextCursor: string | null };
+
+/** Where paging through a server list stands. */
+export type PagedListState<T> =
+  | { status: "loading" }
+  | { status: "error"; error: unknown }
+  | { status: "loaded"; items: T[]; nextCursor: string | null; loadingMore: boolean; moreFailed: boolean };
+
+/** Something that happened while paging. */
+export type PagedListEvent<T> =
+  | { type: "firstPageRequested" }
+  | { type: "firstPageFailed"; error: unknown }
+  | { type: "firstPageLoaded"; page: PagedItems<T> }
+  | { type: "loadMoreStarted" }
+  | { type: "moreLoaded"; page: PagedItems<T> }
+  | { type: "loadMoreFailed" }
+  | { type: "itemsChanged"; change: (items: T[]) => T[] };
+
+/** The paged list after an event. */
+export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>): PagedListState<T> {
+  switch (event.type) {
+    case "firstPageRequested":
+      return { status: "loading" };
+    case "firstPageFailed":
+      return { status: "error", error: event.error };
+    case "firstPageLoaded":
+      return { status: "loaded", items: event.page.items, nextCursor: event.page.nextCursor, loadingMore: false, moreFailed: false };
+    case "loadMoreStarted":
+      return state.status === "loaded" ? { ...state, loadingMore: true, moreFailed: false } : state;
+    case "moreLoaded":
+      return state.status === "loaded"
+        ? { ...state, items: [...state.items, ...event.page.items], nextCursor: event.page.nextCursor, loadingMore: false }
+        : state;
+    case "loadMoreFailed":
+      return state.status === "loaded" ? { ...state, loadingMore: false, moreFailed: true } : state;
+    case "itemsChanged":
+      return state.status === "loaded" ? { ...state, items: event.change(state.items) } : state;
+  }
+}
