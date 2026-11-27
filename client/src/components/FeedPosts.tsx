@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, PostListSkeleton, Spinner } from "@/components/
 import { Button } from "@/components/ui/button";
 import { cursorToLoadMore, retriesOnReturn } from "@/lib/paged-list";
 import type { Feed, Post } from "@/lib/posts";
+import { useLoadingDisplay } from "@/lib/use-loading-display";
 import type { PagedList } from "@/lib/use-paged-list";
 
 /** What an empty Feed says, and where it points instead. */
@@ -55,7 +56,7 @@ export function FeedPosts({ feed, list, active }: FeedPostsProps) {
   const sentinel = useRef<HTMLDivElement>(null);
 
   // Coming back to this Feed after its first page failed tries again rather than showing the stale error. A layout
-  // effect, so the skeleton replaces the error before the Feed is painted.
+  // effect, so the error is gone before the Feed is painted.
   const wasActive = useRef(active);
   useLayoutEffect(() => {
     const returned = active && !wasActive.current;
@@ -79,7 +80,19 @@ export function FeedPosts({ feed, list, active }: FeedPostsProps) {
     return () => observer.disconnect();
   }, [canAutoLoad, loadMore]);
 
-  if (state.status === "loading") return <PostListSkeleton />;
+  // The first page (and a retry of it) shows its skeleton only when it's slow to load; Load more has its spinner.
+  const display = useLoadingDisplay(state.status === "loading");
+  if (display === "nothing") {
+    // An invisible skeleton, not none at all: the page keeps the Feed's height, so the home page's scroll restore can
+    // still pin the tabs when a Feed is first opened rather than being clamped to a page as short as the composer.
+    return (
+      <div className="invisible" aria-hidden>
+        <PostListSkeleton />
+      </div>
+    );
+  }
+  // While loading, only the render React discards when the load starts is "content"; it shows the skeleton too.
+  if (display === "skeleton" || state.status === "loading") return <PostListSkeleton />;
   if (state.status === "error") {
     return (
       // Spaced like a Post below whatever heads the Feed (on the home page, the composer's line).
