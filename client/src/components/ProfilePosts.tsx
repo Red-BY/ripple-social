@@ -1,24 +1,34 @@
 import { PenLine } from "lucide-react";
-import { useCallback } from "react";
 import { Link } from "react-router";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorState, PostListSkeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { fetchPostsBy } from "@/lib/posts";
-import { usePagedList } from "@/lib/use-paged-list";
+import type { Post } from "@/lib/posts";
+import { useLoadingDisplay } from "@/lib/use-loading-display";
+import type { PagedList } from "@/lib/use-paged-list";
+
+/** How many Post-shaped rows stand in for a Profile's Posts while they load: roughly a screen's worth. */
+const PROFILE_POSTS_SKELETON_COUNT = 4;
+
+type ProfilePostsProps = {
+  username: string;
+  isOwn: boolean;
+  /** The User's Posts, paged through by the Profile page, which reveals their first page with the header. */
+  list: PagedList<Post>;
+};
 
 /** A User's Posts, newest first, a page at a time. Posts are written on the home page, not here. */
-export function ProfilePosts({ username, isOwn }: { username: string; isOwn: boolean }) {
-  const fetchPage = useCallback(
-    (cursor?: string) => fetchPostsBy(username, cursor).then(({ posts, nextCursor }) => ({ items: posts, nextCursor })),
-    [username],
-  );
-  const { state, loadMore, retry, removeItem } = usePagedList(fetchPage);
+export function ProfilePosts({ username, isOwn, list }: ProfilePostsProps) {
+  const { state, loadMore, retry, removeItem } = list;
+
+  // The first page arrives with the header; only Try again on its error loads here, showing the skeleton when slow.
+  const display = useLoadingDisplay(state.status === "loading");
+  if (display !== "content" || state.status === "loading") {
+    return <ProfilePostsSkeleton visible={display !== "nothing"} />;
+  }
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Posts</h2>
-      {state.status === "loading" && <PostListSkeleton count={2} />}
+    <>
       {state.status === "error" && <ErrorState message="Couldn't load these Posts." onRetry={retry} />}
       {state.status === "loaded" && (
         <>
@@ -55,6 +65,17 @@ export function ProfilePosts({ username, isOwn }: { username: string; isOwn: boo
           )}
         </>
       )}
-    </section>
+    </>
+  );
+}
+
+/** Post-shaped rows where a Profile's Posts will be; an invisible one keeps their room before the skeleton is due. */
+export function ProfilePostsSkeleton({ visible }: { visible: boolean }) {
+  return visible ? (
+    <PostListSkeleton count={PROFILE_POSTS_SKELETON_COUNT} />
+  ) : (
+    <div className="invisible" aria-hidden>
+      <PostListSkeleton count={PROFILE_POSTS_SKELETON_COUNT} />
+    </div>
   );
 }
