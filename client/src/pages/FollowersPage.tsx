@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { fetchFollowers, removeFollower } from "@/lib/follows";
 import { profilePath } from "@/lib/profiles";
+import { useLoadingDisplay } from "@/lib/use-loading-display";
 import { usePagedList } from "@/lib/use-paged-list";
 
 /** A User's followers, most recent first; on their own list, the signed-in User can remove a follower. */
@@ -22,6 +23,8 @@ export function FollowersPage() {
   );
   const { state, loadMore, retry, removeItem } = usePagedList(fetchPage);
   const notFound = state.status === "error" && state.error instanceof ApiError && state.error.status === 404;
+  // The followers reveal once, under the title and link already on screen; the skeleton shows only when they're slow.
+  const display = useLoadingDisplay(state.status === "loading");
 
   return (
     <Page
@@ -32,14 +35,15 @@ export function FollowersPage() {
         </Link>
       }
     >
-      {state.status === "loading" && <UserListSkeleton />}
-      {state.status === "error" && (
+      {/* While loading, only the render React discards when the load starts is "content"; it shows the skeleton too. */}
+      {(display !== "content" || state.status === "loading") && <UserListSkeleton visible={display !== "nothing"} />}
+      {display === "content" && state.status === "error" && (
         <ErrorState
           message={notFound ? `There's no User called @${username}.` : "Couldn't load these followers."}
           onRetry={notFound ? undefined : retry}
         />
       )}
-      {state.status === "loaded" && (
+      {display === "content" && state.status === "loaded" && (
         <>
           {state.items.length === 0 ? (
             <EmptyState icon={UsersRound} title={isOwn ? "No one follows you yet" : `No one follows @${username} yet`}>

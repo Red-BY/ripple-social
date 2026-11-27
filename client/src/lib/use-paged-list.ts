@@ -26,11 +26,14 @@ export type PagedList<T> = {
  * keyed on what it fetches), then `loadMore` appends the next. A response that arrives after the list
  * has moved on, to a new `fetchPage`, a retry, or leaving the page, is ignored.
  * While `enabled` is false (say, a Feed whose tab hasn't been opened) it fetches nothing and stays loading.
+ * With `keepWhileRefreshing` (a search), a new `fetchPage` keeps the loaded items on screen, marked `refreshing`, until
+ * its first page replaces them; without it (a Feed, whose Posts mustn't show under another Feed's tab) it shows loading.
  */
 export function usePagedList<T>(
   fetchPage: (cursor?: string) => Promise<PagedItems<T>>,
-  { enabled = true }: { enabled?: boolean } = {},
+  { enabled = true, keepWhileRefreshing = false }: { enabled?: boolean; keepWhileRefreshing?: boolean } = {},
 ): PagedList<T> {
+  const newListRequested = keepWhileRefreshing ? "refreshRequested" : "firstPageRequested";
   const [state, dispatch] = useReducer(pagedList<T>, { status: "loading" });
   const reset = useCallback(() => dispatch({ type: "firstPageRequested" }), []);
   const { attempt, retry } = useRetry(reset);
@@ -46,18 +49,18 @@ export function usePagedList<T>(
     latest.current = state;
   });
 
-  // A new `fetchPage` is a different list: show it loading from this render on, not the old list's items
-  // until the effect below catches up (say, one Feed's Posts under the other Feed's tab).
+  // A new `fetchPage` is a different list: show it loading (or refreshing) from this render on, not the old list's
+  // items as they were until the effect below catches up (say, one Feed's Posts under the other Feed's tab).
   const [listFor, setListFor] = useState(() => fetchPage);
   if (listFor !== fetchPage) {
     setListFor(() => fetchPage);
-    dispatch({ type: "firstPageRequested" });
+    dispatch({ type: newListRequested });
   }
 
   useEffect(() => {
     if (!enabled) return;
     const current = ++generation.current;
-    dispatch({ type: "firstPageRequested" });
+    dispatch({ type: newListRequested });
     fetchPage()
       .then((page) => {
         if (current === generation.current) dispatch({ type: "firstPageLoaded", page });
@@ -69,7 +72,7 @@ export function usePagedList<T>(
     return () => {
       generation.current++;
     };
-  }, [fetchPage, attempt, enabled]);
+  }, [fetchPage, attempt, enabled, newListRequested]);
 
   const cursor = cursorToLoadMore(state);
   const loadMore = useCallback(async () => {

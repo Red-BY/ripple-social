@@ -6,7 +6,7 @@ const loading: PagedListState<string> = { status: "loading" };
 describe("pagedList", () => {
   it("shows the first page, with Load more when there's a page after it", () => {
     const state = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
-    expect(state).toEqual({ status: "loaded", items: ["ada", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: false });
+    expect(state).toEqual({ status: "loaded", items: ["ada", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: false, refreshing: false });
   });
 
   it("appends the next page after Load more", () => {
@@ -21,6 +21,7 @@ describe("pagedList", () => {
       nextCursor: "di",
       loadingMore: false,
       moreFailed: false,
+      refreshing: false,
     });
   });
 
@@ -34,13 +35,13 @@ describe("pagedList", () => {
   it("keeps the loaded items when Load more fails, and clears the failure on retry", () => {
     const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
     const failed = pagedList(pagedList(firstPage, { type: "loadMoreStarted" }), { type: "loadMoreFailed" });
-    expect(failed).toEqual({ status: "loaded", items: ["ada", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: true });
+    expect(failed).toEqual({ status: "loaded", items: ["ada", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: true, refreshing: false });
 
     const retrying = pagedList(failed, { type: "loadMoreStarted" });
-    expect(retrying).toMatchObject({ loadingMore: true, moreFailed: false });
+    expect(retrying).toMatchObject({ loadingMore: true, moreFailed: false, refreshing: false });
 
     const state = pagedList(retrying, { type: "moreLoaded", page: { items: ["cy"], nextCursor: null } });
-    expect(state).toEqual({ status: "loaded", items: ["ada", "bo", "cy"], nextCursor: null, loadingMore: false, moreFailed: false });
+    expect(state).toEqual({ status: "loaded", items: ["ada", "bo", "cy"], nextCursor: null, loadingMore: false, moreFailed: false, refreshing: false });
   });
 
   it("holds the error when the first page fails, and loads again from scratch on retry", () => {
@@ -52,7 +53,7 @@ describe("pagedList", () => {
     expect(retrying).toEqual({ status: "loading" });
 
     const state = pagedList(retrying, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: null } });
-    expect(state).toEqual({ status: "loaded", items: ["ada"], nextCursor: null, loadingMore: false, moreFailed: false });
+    expect(state).toEqual({ status: "loaded", items: ["ada"], nextCursor: null, loadingMore: false, moreFailed: false, refreshing: false });
   });
 
   it("removes a loaded item, such as a deleted Post, keeping its place in the list", () => {
@@ -64,7 +65,7 @@ describe("pagedList", () => {
       { type: "firstPageLoaded", page: { items: [ada, bo, cy], nextCursor: "cy" } },
     );
     const state = pagedList(firstPage, { type: "itemRemoved", item: bo });
-    expect(state).toEqual({ status: "loaded", items: [ada, cy], nextCursor: "cy", loadingMore: false, moreFailed: false });
+    expect(state).toEqual({ status: "loaded", items: [ada, cy], nextCursor: "cy", loadingMore: false, moreFailed: false, refreshing: false });
   });
 
   it("removes only the item it's given, even when another looks the same", () => {
@@ -82,13 +83,13 @@ describe("pagedList", () => {
   it("lets the page change its loaded items, such as updating one, without losing its place", () => {
     const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
     const state = pagedList(firstPage, { type: "itemsChanged", change: (items) => items.map((item) => (item === "ada" ? "ada!" : item)) });
-    expect(state).toEqual({ status: "loaded", items: ["ada!", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: false });
+    expect(state).toEqual({ status: "loaded", items: ["ada!", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: false, refreshing: false });
   });
 
   it("adds an item, such as a Post just written, to the top of the loaded list, keeping the next cursor", () => {
     const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["bo", "cy"], nextCursor: "cy" } });
     const state = pagedList(firstPage, { type: "itemAdded", item: "ada" });
-    expect(state).toEqual({ status: "loaded", items: ["ada", "bo", "cy"], nextCursor: "cy", loadingMore: false, moreFailed: false });
+    expect(state).toEqual({ status: "loaded", items: ["ada", "bo", "cy"], nextCursor: "cy", loadingMore: false, moreFailed: false, refreshing: false });
   });
 
   it("doesn't add an item that's already listed, such as a Post the first page fetched after it was written", () => {
@@ -98,6 +99,38 @@ describe("pagedList", () => {
     );
     const state = pagedList(firstPage, { type: "itemAdded", item: { id: "ada" }, isListed: (listed) => listed.id === "ada" });
     expect(state).toBe(firstPage);
+  });
+});
+
+describe("pagedList refreshing (a new search keeping the previous results)", () => {
+  it("keeps the loaded items on screen, marked refreshing, until the new list's first page replaces them", () => {
+    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "adam"], nextCursor: "adam" } });
+    const refreshing = pagedList(firstPage, { type: "refreshRequested" });
+    expect(refreshing).toEqual({ status: "loaded", items: ["ada", "adam"], nextCursor: "adam", loadingMore: false, moreFailed: false, refreshing: true });
+
+    const state = pagedList(refreshing, { type: "firstPageLoaded", page: { items: ["bo"], nextCursor: null } });
+    expect(state).toEqual({ status: "loaded", items: ["bo"], nextCursor: null, loadingMore: false, moreFailed: false, refreshing: false });
+  });
+
+  it("drops the previous list's Load more, in flight or failed, while the new list loads", () => {
+    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: "ada" } });
+    const loadingMore = pagedList(firstPage, { type: "loadMoreStarted" });
+    expect(pagedList(loadingMore, { type: "refreshRequested" })).toMatchObject({ loadingMore: false, refreshing: true });
+    const moreFailed = pagedList(loadingMore, { type: "loadMoreFailed" });
+    expect(pagedList(moreFailed, { type: "refreshRequested" })).toMatchObject({ moreFailed: false, refreshing: true });
+  });
+
+  it("shows the usual error when the new list's first page fails", () => {
+    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: null } });
+    const error = new Error("offline");
+    const state = pagedList(pagedList(firstPage, { type: "refreshRequested" }), { type: "firstPageFailed", error });
+    expect(state).toEqual({ status: "error", error });
+  });
+
+  it("loads from scratch when there are no results to keep: before the first page, or after it failed", () => {
+    expect(pagedList(loading, { type: "refreshRequested" })).toEqual({ status: "loading" });
+    const failed = pagedList(loading, { type: "firstPageFailed", error: new Error("offline") });
+    expect(pagedList(failed, { type: "refreshRequested" })).toEqual({ status: "loading" });
   });
 });
 
@@ -111,6 +144,11 @@ describe("cursorToLoadMore", () => {
     const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
     const loadingMore = pagedList(firstPage, { type: "loadMoreStarted" });
     expect(cursorToLoadMore(loadingMore)).toBeNull();
+  });
+
+  it("refuses to load more of the previous list while a new one (a new search) is loading", () => {
+    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada", "bo"], nextCursor: "bo" } });
+    expect(cursorToLoadMore(pagedList(firstPage, { type: "refreshRequested" }))).toBeNull();
   });
 
   it("refuses to load more before the first page or after the last", () => {

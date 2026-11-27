@@ -75,8 +75,21 @@ export function PostListSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
-/** Placeholders shaped like rows of Users. */
-export function UserListSkeleton({ count = 5 }: { count?: number }) {
+/** How many User-shaped rows stand in for a list of Users while it loads: roughly a screen's worth. */
+const USER_LIST_SKELETON_COUNT = 8;
+
+/**
+ * Placeholders shaped like rows of Users. An invisible one (`visible` false) keeps their room before the skeleton is
+ * due, so nothing moves when it appears.
+ */
+export function UserListSkeleton({ count = USER_LIST_SKELETON_COUNT, visible = true }: { count?: number; visible?: boolean }) {
+  if (!visible) {
+    return (
+      <div className="invisible" aria-hidden>
+        <UserListSkeleton count={count} />
+      </div>
+    );
+  }
   return (
     <div role="status" aria-label="Loading Users" className="flex flex-col">
       {Array.from({ length: count }, (_, index) => (

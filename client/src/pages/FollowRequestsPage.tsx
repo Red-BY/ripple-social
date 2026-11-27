@@ -15,7 +15,11 @@ import {
   fetchOutgoingRequests,
   type PendingRequest,
 } from "@/lib/follows";
+import { useLoadingDisplay } from "@/lib/use-loading-display";
 import { useRetry } from "@/lib/use-retry";
+
+/** How many User-shaped rows stand in for each section's Follow Requests while they load. */
+const REQUESTS_SKELETON_COUNT = 3;
 
 type State =
   | { status: "loading" }
@@ -50,21 +54,29 @@ export function FollowRequestsPage() {
     if (list === "incoming") refreshRequestCount();
   }
 
+  // Both sections reveal together, under the title and headings already on screen; the skeleton shows only when slow.
+  const display = useLoadingDisplay(state.status === "loading");
+  // While loading, only the render React discards when the load starts is "content"; it shows the skeleton too.
+  const loaded = display === "content" && state.status === "loaded" ? state : null;
+  const skeleton = <UserListSkeleton count={REQUESTS_SKELETON_COUNT} visible={display !== "nothing"} />;
+
   return (
     <Page title="Follow Requests" className="gap-8">
-      {state.status === "loading" && <UserListSkeleton count={3} />}
-      {state.status === "error" && <ErrorState message="Couldn't load your Follow Requests." onRetry={retry} />}
-      {state.status === "loaded" && (
+      {display === "content" && state.status === "error" ? (
+        <ErrorState message="Couldn't load your Follow Requests." onRetry={retry} />
+      ) : (
         <>
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold">Asking to follow you</h2>
-            {state.incoming.length === 0 ? (
+            {!loaded ? (
+              skeleton
+            ) : loaded.incoming.length === 0 ? (
               <EmptyState icon={Inbox} title="No one is waiting on you">
                 When someone asks to follow you, you'll accept or decline them here.
               </EmptyState>
             ) : (
               <ul>
-                {state.incoming.map((request) => (
+                {loaded.incoming.map((request) => (
                   <UserRow key={request.user.username} user={request.user}>
                     <RequestAction
                       label="Accept"
@@ -84,7 +96,9 @@ export function FollowRequestsPage() {
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold">You've asked to follow</h2>
-            {state.outgoing.length === 0 ? (
+            {!loaded ? (
+              skeleton
+            ) : loaded.outgoing.length === 0 ? (
               <EmptyState
                 icon={Send}
                 title="No pending requests"
@@ -96,7 +110,7 @@ export function FollowRequestsPage() {
               />
             ) : (
               <ul>
-                {state.outgoing.map((request) => (
+                {loaded.outgoing.map((request) => (
                   <UserRow key={request.user.username} user={request.user}>
                     <RequestAction
                       label="Cancel"
