@@ -12,9 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import type { Relationship } from "@/lib/follows";
 import { fetchPostsBy } from "@/lib/posts";
-import { profilePageStatus } from "@/lib/profile-page";
 import { fetchProfile, followersPath, type Profile } from "@/lib/profiles";
-import { useLoadingDisplay } from "@/lib/use-loading-display";
+import { usePageReveal } from "@/lib/use-page-reveal";
 import { usePagedList } from "@/lib/use-paged-list";
 import { useRetry } from "@/lib/use-retry";
 
@@ -60,24 +59,15 @@ export function ProfilePage() {
   );
   const posts = usePagedList(fetchPage);
 
-  // Whether this Profile has been revealed since it last started loading; after that, Try again on the Posts' error
-  // reloads only the Posts, under the header.
-  const [revealed, setRevealed] = useState(false);
-  if (revealed && state.status === "loading") setRevealed(false);
-  const status = profilePageStatus({ profile: state.status, posts: posts.state.status, revealed });
-  if (!revealed && status === "ready") setRevealed(true);
+  // Once revealed, Try again on the Posts' error reloads only the Posts, under the header.
+  const { status, revealing, skeletonVisible } = usePageReveal(state.status, posts.state.status);
 
   const retry = useCallback(() => {
     retryProfile();
     posts.retry();
   }, [retryProfile, posts.retry]);
 
-  const display = useLoadingDisplay(status === "loading");
-  // While loading, only the render React discards when the load starts is "content"; it shows the skeleton too.
-  const revealing = display === "content" && status !== "loading";
-  const skeletonVisible = display !== "nothing";
-
-  if (revealing && status === "profileError" && state.status === "error") {
+  if (revealing && status === "mainError" && state.status === "error") {
     return (
       <Page className="gap-8">
         <ErrorState message={state.message} onRetry={state.notFound ? undefined : retry} />
