@@ -45,7 +45,7 @@ function Navigation() {
           badge={
             badge && (
               <span
-                className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.65rem] leading-4 font-medium text-primary-foreground sm:static sm:min-w-5 sm:px-1.5 sm:text-xs sm:leading-normal"
+                className="block min-w-4 rounded-full bg-primary px-1 text-center text-[0.65rem] leading-4 font-medium text-primary-foreground ring-2 ring-background"
               >
                 {badge}
                 <span className="sr-only"> pending</span>
@@ -72,7 +72,12 @@ function Navigation() {
 
 type NavItemProps = { to: string; active: boolean; icon: LucideIcon; label: string; badge?: ReactNode };
 
-/** A nav link, highlighted when `active`: just its icon on a phone, icon and label from `sm` up. */
+/**
+ * A nav link, highlighted when `active`: just its icon on a phone, icon and label from `sm` up.
+ * A `badge` sits at the icon's top-right corner at every width, out of the flow, so it
+ * appearing or changing never moves the nav items. From `sm` up it rises above the icon,
+ * clear of the label. It stays last in the link so its name reads "Requests 3 pending".
+ */
 function NavItem({ to, active, icon: Icon, label, badge }: NavItemProps) {
   return (
     <Link
@@ -86,7 +91,9 @@ function NavItem({ to, active, icon: Icon, label, badge }: NavItemProps) {
     >
       <Icon className="size-5 sm:size-4" aria-hidden />
       <span className="sr-only sm:not-sr-only">{label}</span>
-      {badge}
+      {badge && (
+        <span className="absolute -top-0.5 -right-0.5 sm:-top-1.5 sm:right-auto sm:left-4.5">{badge}</span>
+      )}
     </Link>
   );
 }

@@ -116,6 +116,10 @@
 }
 
 @layer base {
+  html {
+    /* Reserve the scrollbar's room so the centred column doesn't shift when a page grows tall enough to scroll. */
+    scrollbar-gutter: stable;
+    }
   * {
     @apply border-border outline-ring/50;
     }
