@@ -26,9 +26,7 @@ export type PagedListEvent<T> =
   | { type: "moreLoaded"; page: PagedItems<T> }
   | { type: "loadMoreFailed" }
   | { type: "itemsChanged"; change: (items: T[]) => T[] }
-  | { type: "itemRemoved"; item: T }
-  /** isListed: whether a loaded item is the one being added, so it isn't listed twice. */
-  | { type: "itemAdded"; item: T; isListed?: (listed: T) => boolean };
+  | { type: "itemRemoved"; item: T };
 
 /** The paged list after an event. */
 export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>): PagedListState<T> {
@@ -55,9 +53,6 @@ export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>)
       return state.status === "loaded" ? { ...state, items: event.change(state.items) } : state;
     case "itemRemoved":
       return state.status === "loaded" ? { ...state, items: state.items.filter((item) => item !== event.item) } : state;
-    case "itemAdded":
-      if (state.status !== "loaded" || (event.isListed && state.items.some(event.isListed))) return state;
-      return { ...state, items: [event.item, ...state.items] };
   }
 }
 
@@ -67,13 +62,4 @@ export function pagedList<T>(state: PagedListState<T>, event: PagedListEvent<T>)
  */
 export function cursorToLoadMore<T>(state: PagedListState<T>): string | null {
   return state.status === "loaded" && !state.loadingMore && !state.refreshing ? state.nextCursor : null;
-}
-
-/**
- * Whether coming back to a list kept off screen (a Feed whose tab was inactive) fetches its first page again: only
- * when that page failed, since it has nothing to show. A loaded list is shown as it was, even one whose Load more
- * failed, which still waits for its "Load more" button.
- */
-export function retriesOnReturn<T>(state: PagedListState<T>): boolean {
-  return state.status === "error";
 }

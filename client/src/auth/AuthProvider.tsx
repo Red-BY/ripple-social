@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, onUnauthorized } from "@/lib/api";
 
@@ -29,36 +30,47 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  const queryClient = useQueryClient();
+
+  // A session starting or ending (sign in, Sign out, an expired Guest, a session the server rejected) forgets all
+  // remembered content, so whoever signs in next never sees the previous User's.
+  const changeSession = useCallback(
+    (next: User | null) => {
+      queryClient.clear();
+      setUser(next);
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
-    onUnauthorized(() => setUser(null));
+    onUnauthorized(() => changeSession(null));
     api<{ user: User }>("/auth/me")
       .then(({ user }) => setUser(user))
       .catch((error: unknown) => {
         if (!(error instanceof ApiError && error.status === 401)) console.error(error);
         setUser(null);
       });
-  }, []);
+  }, [changeSession]);
 
   const signIn = useCallback(async (credentials: Credentials) => {
     const { user } = await api<{ user: User }>("/auth/login", { method: "POST", body: credentials });
-    setUser(user);
-  }, []);
+    changeSession(user);
+  }, [changeSession]);
 
   const register = useCallback(async (credentials: Credentials) => {
     const { user } = await api<{ user: User }>("/auth/register", { method: "POST", body: credentials });
-    setUser(user);
-  }, []);
+    changeSession(user);
+  }, [changeSession]);
 
   const tryAsGuest = useCallback(async () => {
     const { user } = await api<{ user: User }>("/auth/guest", { method: "POST" });
-    setUser(user);
-  }, []);
+    changeSession(user);
+  }, [changeSession]);
 
   const signOut = useCallback(async () => {
     await api("/auth/logout", { method: "POST" });
-    setUser(null);
-  }, []);
+    changeSession(null);
+  }, [changeSession]);
 
   const refreshUser = useCallback(async () => {
     const { user } = await api<{ user: User }>("/auth/me");

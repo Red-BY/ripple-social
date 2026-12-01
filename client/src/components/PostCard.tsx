@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { MessageCircle } from "lucide-react";
 import { useState, type MouseEvent } from "react";
@@ -8,6 +9,7 @@ import { CommentItem } from "@/components/CommentItem";
 import { LikeButton } from "@/components/LikeButton";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
+import { postDeleted } from "@/lib/feeds";
 import { deletePost, postPath, type Post, type PostImage } from "@/lib/posts";
 import { profilePath } from "@/lib/profiles";
 import { formatCommentCount } from "./comment-count";
@@ -15,8 +17,8 @@ import { formatPostTime } from "./post-time";
 
 type PostCardProps = {
   post: Post;
-  /** Called once the signed-in author has deleted this Post. */
-  onDeleted: (post: Post) => void;
+  /** Called once the signed-in author has deleted this Post, which has by then left every remembered Feed. */
+  onDeleted?: (post: Post) => void;
   /**
    * The card is the Post page's own Post: it doesn't open the Post on a click, and leaves Likes, the comment count,
    * and Comments to the rest of the page.
@@ -33,6 +35,7 @@ export function PostCard({ post, onDeleted, onPostPage = false }: PostCardProps)
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const isOwn = post.author.username === user?.username;
 
   async function handleDelete() {
@@ -41,7 +44,8 @@ export function PostCard({ post, onDeleted, onPostPage = false }: PostCardProps)
     setDeleting(true);
     try {
       await deletePost(post.id);
-      onDeleted(post);
+      postDeleted(queryClient, post.id);
+      onDeleted?.(post);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Couldn't delete this Post. Please try again.");
       setDeleting(false);

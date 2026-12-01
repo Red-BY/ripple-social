@@ -1,37 +1,21 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { FeedPosts } from "@/components/FeedPosts";
 import { Page } from "@/components/Page";
 import { PostComposer } from "@/components/PostComposer";
-import { openedFeeds } from "@/lib/opened-feeds";
-import { FEEDS, fetchFeed, type Feed, type Post } from "@/lib/posts";
+import { postWritten } from "@/lib/feeds";
+import { FEEDS, type Feed, type Post } from "@/lib/posts";
 import { useFeedScroll } from "@/lib/use-feed-scroll";
-import { type PagedList, usePagedList } from "@/lib/use-paged-list";
 import { cn } from "@/lib/utils";
 
 const TAB_LABELS: Record<Feed, string> = { discover: "Discover", following: "Following" };
-
-/** One Feed's Posts, fetched only once `opened`; kept for as long as the home page is, so a Load more still lands after switching tabs. */
-function useFeedList(feed: Feed, opened: boolean) {
-  const fetchPage = useCallback(
-    (cursor?: string) => fetchFeed(feed, cursor).then(({ posts, nextCursor }) => ({ items: posts, nextCursor })),
-    [feed],
-  );
-  return usePagedList(fetchPage, { enabled: opened });
-}
 
 /** The home page: Discover Feed (the default) and Following Feed tabs, with the Post composer heading the Feed. */
 export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const feed: Feed = searchParams.get("feed") === "following" ? "following" : "discover";
-  // Each Feed loads on its first visit and stays rendered, hidden while its tab is inactive, so switching back is instant.
-  const [openedSoFar, setOpenedSoFar] = useState<readonly Feed[]>([]);
-  const opened = openedFeeds(openedSoFar, feed);
-  if (opened !== openedSoFar) setOpenedSoFar(opened);
-  const lists = {
-    discover: useFeedList("discover", opened.includes("discover")),
-    following: useFeedList("following", opened.includes("following")),
-  } satisfies Record<Feed, PagedList<Post>>;
+  const queryClient = useQueryClient();
   // The Feed on screen now: a Post arrives after an await, by which time the reader may have switched tabs.
   const currentFeed = useRef(feed);
   useLayoutEffect(() => {
@@ -46,9 +30,9 @@ export function HomePage() {
   }
 
   function handlePosted(post: Post) {
-    // Your own Posts appear only in the Following Feed: add it to the top there (if Following is still loading, or
-    // never opened, its first page will include it), then go there, at its top where the Post shows.
-    lists.following.addItem(post, (listed) => listed.id === post.id);
+    // Your own Posts appear only in the Following Feed: add it to the top there (if Following was never loaded, its
+    // first page will include it), then go there, at its top where the Post shows.
+    postWritten(queryClient, post);
     if (currentFeed.current !== "following") {
       scroll.forget("following");
       showFeed("following");
@@ -84,7 +68,8 @@ export function HomePage() {
         <PostComposer onPosted={handlePosted} />
         {FEEDS.map((tab) => (
           <section key={tab} id={`feed-panel-${tab}`} role="tabpanel" aria-labelledby={`feed-tab-${tab}`} hidden={tab !== feed}>
-            {opened.includes(tab) && <FeedPosts feed={tab} list={lists[tab]} active={tab === feed} />}
+            {/* Only the Feed on screen: switching back to the other shows its remembered Posts at once and refreshes them. */}
+            {tab === feed && <FeedPosts feed={tab} />}
           </section>
         ))}
       </div>

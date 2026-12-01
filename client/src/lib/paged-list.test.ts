@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cursorToLoadMore, pagedList, type PagedListState, retriesOnReturn } from "./paged-list";
+import { cursorToLoadMore, pagedList, type PagedListState } from "./paged-list";
 
 const loading: PagedListState<string> = { status: "loading" };
 
@@ -85,21 +85,6 @@ describe("pagedList", () => {
     const state = pagedList(firstPage, { type: "itemsChanged", change: (items) => items.map((item) => (item === "ada" ? "ada!" : item)) });
     expect(state).toEqual({ status: "loaded", items: ["ada!", "bo"], nextCursor: "bo", loadingMore: false, moreFailed: false, refreshing: false });
   });
-
-  it("adds an item, such as a Post just written, to the top of the loaded list, keeping the next cursor", () => {
-    const firstPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["bo", "cy"], nextCursor: "cy" } });
-    const state = pagedList(firstPage, { type: "itemAdded", item: "ada" });
-    expect(state).toEqual({ status: "loaded", items: ["ada", "bo", "cy"], nextCursor: "cy", loadingMore: false, moreFailed: false, refreshing: false });
-  });
-
-  it("doesn't add an item that's already listed, such as a Post the first page fetched after it was written", () => {
-    const firstPage = pagedList<{ id: string }>(
-      { status: "loading" },
-      { type: "firstPageLoaded", page: { items: [{ id: "ada" }, { id: "bo" }], nextCursor: null } },
-    );
-    const state = pagedList(firstPage, { type: "itemAdded", item: { id: "ada" }, isListed: (listed) => listed.id === "ada" });
-    expect(state).toBe(firstPage);
-  });
 });
 
 describe("pagedList refreshing (a new search keeping the previous results)", () => {
@@ -155,24 +140,5 @@ describe("cursorToLoadMore", () => {
     expect(cursorToLoadMore(loading)).toBeNull();
     const lastPage = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: null } });
     expect(cursorToLoadMore(lastPage)).toBeNull();
-  });
-});
-
-describe("retriesOnReturn", () => {
-  const loading: PagedListState<string> = { status: "loading" };
-
-  it("retries a list whose first page failed, so returning to it doesn't show the stale error", () => {
-    expect(retriesOnReturn(pagedList(loading, { type: "firstPageFailed", error: new Error("offline") }))).toBe(true);
-  });
-
-  it("leaves a loaded list as it was, even when its Load more failed, so it waits for the Load more button", () => {
-    const loaded = pagedList(loading, { type: "firstPageLoaded", page: { items: ["ada"], nextCursor: "bo" } });
-    expect(retriesOnReturn(loaded)).toBe(false);
-    const moreFailed = pagedList(pagedList(loaded, { type: "loadMoreStarted" }), { type: "loadMoreFailed" });
-    expect(retriesOnReturn(moreFailed)).toBe(false);
-  });
-
-  it("leaves a list whose first page is still loading to finish", () => {
-    expect(retriesOnReturn(loading)).toBe(false);
   });
 });
