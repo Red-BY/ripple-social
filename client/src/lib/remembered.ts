@@ -127,7 +127,7 @@ export function postQuery(client: QueryClient, postId: string) {
 }
 
 /** The most recently loaded copy of the Post with `postId` in any remembered list of Posts, and when it was loaded. */
-function listedPost(client: QueryClient, postId: string): { post: Post; updatedAt: number } | undefined {
+export function listedPost(client: QueryClient, postId: string): { post: Post; updatedAt: number } | undefined {
   let found: { post: Post; updatedAt: number } | undefined;
   for (const root of [FEED, PROFILE_POSTS]) {
     for (const query of client.getQueryCache().findAll({ queryKey: [root] })) {
@@ -155,7 +155,9 @@ function changeRemembered<T>(client: QueryClient, queryKey: QueryKey, change: (d
     if (query.state.fetchStatus !== "fetching") continue;
     // Cancelling is synchronous: it puts back the data as changed above, or a first load's pending state.
     void client.cancelQueries({ queryKey: query.queryKey, exact: true });
-    void client.refetchQueries({ queryKey: query.queryKey, exact: true });
+    // A first load no page is showing yet (a preload) counts as disabled, which refetching skips: start it directly.
+    if (query.state.data === undefined && query.getObserversCount() === 0) void query.fetch().catch(() => {});
+    else void client.refetchQueries({ queryKey: query.queryKey, exact: true });
   }
 }
 

@@ -1,15 +1,15 @@
 import { UsersRound } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Page } from "@/components/Page";
+import { ProfileLink } from "@/components/PreloadLinks";
 import { EmptyState, ErrorState, UserListSkeleton } from "@/components/states";
 import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { removeFollower } from "@/lib/follows";
-import { profilePath } from "@/lib/profiles";
 import { followerRemoved, followersQuery } from "@/lib/remembered";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
 
@@ -40,9 +40,9 @@ function FollowersView({ username }: { username: string }) {
     <Page
       title={isOwn ? "Your followers" : "Followers"}
       subtitle={
-        <Link to={profilePath(username)} className="w-fit text-sm text-muted-foreground hover:underline">
+        <ProfileLink username={username} className="w-fit text-sm text-muted-foreground hover:underline">
           Back to @{username}
-        </Link>
+        </ProfileLink>
       }
     >
       {/* While loading, only the render React discards when the load starts is "content"; it shows the skeleton too. */}

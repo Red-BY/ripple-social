@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Camera } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useAuth, type User } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
 import { CharacterRing } from "@/components/CharacterRing";
+import { ProfileLink } from "@/components/PreloadLinks";
 import { isOverLimit } from "@/components/character-ring";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -83,7 +84,7 @@ function ProfileEditForm({ user }: { user: User }) {
           </CardContent>
           <CardFooter className="mt-2 flex justify-end gap-3">
             <Button asChild type="button" variant="ghost">
-              <Link to={profilePath(user.username)}>Cancel</Link>
+              <ProfileLink username={user.username}>Cancel</ProfileLink>
             </Button>
             <Button type="submit" disabled={submitting || isOverLimit(bio, MAX_BIO_LENGTH)}>
               Save

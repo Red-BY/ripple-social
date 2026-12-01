@@ -12,7 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { rememberedLoadStatus } from "@/lib/page-reveal";
 import { followersPath, type Profile } from "@/lib/profiles";
-import { profilePostsQuery, profileQuery } from "@/lib/remembered";
+import { profilePostsQuery, profilePostsQueryKey, profileQuery, profileQueryKey } from "@/lib/remembered";
+import { useArrivalStaleTime } from "@/lib/use-arrival-stale-time";
 import { usePageReveal } from "@/lib/use-page-reveal";
 
 /**
@@ -28,9 +29,12 @@ export function ProfilePage() {
 
 function ProfileView({ username }: { username: string }) {
   const { user } = useAuth();
-  // The first page of Posts loads alongside the Profile rather than after it.
-  const profile = useQuery(profileQuery(username));
-  const posts = useInfiniteQuery(profilePostsQuery(username));
+  // The first page of Posts loads alongside the Profile rather than after it. A preload of either that's still running
+  // or just finished is this arrival's load, so it isn't refreshed again.
+  const profileStaleTime = useArrivalStaleTime(profileQueryKey(username));
+  const postsStaleTime = useArrivalStaleTime(profilePostsQueryKey(username));
+  const profile = useQuery({ ...profileQuery(username), staleTime: profileStaleTime });
+  const posts = useInfiniteQuery({ ...profilePostsQuery(username), staleTime: postsStaleTime });
 
   // Once revealed, Try again on the Posts' error reloads only the Posts, under the header.
   const { status, revealing, skeletonVisible } = usePageReveal(rememberedLoadStatus(profile), rememberedLoadStatus(posts));

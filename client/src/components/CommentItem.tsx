@@ -1,12 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { LikeButton } from "@/components/LikeButton";
+import { ProfileLink } from "@/components/PreloadLinks";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { deleteComment, type Comment } from "@/lib/comments";
-import { profilePath } from "@/lib/profiles";
 import { commentDeleted } from "@/lib/remembered";
 import { formatPostTime } from "./post-time";
 
@@ -43,9 +42,9 @@ export function CommentItem({ comment, deletable = false }: CommentItemProps) {
   return (
     <div className="flex flex-col gap-0.5 text-sm">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <Link to={profilePath(comment.author.username)} className="min-w-0 font-semibold [overflow-wrap:anywhere] hover:underline">
+        <ProfileLink username={comment.author.username} className="min-w-0 font-semibold [overflow-wrap:anywhere] hover:underline">
           {comment.author.displayName}
-        </Link>
+        </ProfileLink>
         <span className="text-muted-foreground">@{comment.author.username}</span>
         <span className="text-muted-foreground" aria-hidden>
           ·

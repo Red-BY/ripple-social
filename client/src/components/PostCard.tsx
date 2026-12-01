@@ -2,16 +2,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { MessageCircle } from "lucide-react";
 import { useState, type MouseEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
 import { CommentItem } from "@/components/CommentItem";
 import { LikeButton } from "@/components/LikeButton";
+import { PostLink, ProfileLink } from "@/components/PreloadLinks";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { postDeleted } from "@/lib/remembered";
 import { deletePost, postPath, type Post, type PostImage } from "@/lib/posts";
-import { profilePath } from "@/lib/profiles";
 import { formatCommentCount } from "./comment-count";
 import { formatPostTime } from "./post-time";
 
@@ -77,23 +77,23 @@ export function PostCard({ post, onDeleted, onPostPage = false }: PostCardProps)
       onClick={handleCardClick}
       onAuxClick={handleCardClick}
     >
-      <Link to={profilePath(post.author.username)} className="shrink-0">
+      <ProfileLink username={post.author.username} className="shrink-0">
         <Avatar displayName={post.author.displayName} src={post.author.avatarUrl} />
-      </Link>
+      </ProfileLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <Link to={profilePath(post.author.username)} className="min-w-0 font-semibold [overflow-wrap:anywhere] hover:underline">
+          <ProfileLink username={post.author.username} className="min-w-0 font-semibold [overflow-wrap:anywhere] hover:underline">
             {post.author.displayName}
-          </Link>
+          </ProfileLink>
           <span className="text-muted-foreground">@{post.author.username}</span>
           <span className="text-muted-foreground" aria-hidden>
             ·
           </span>
-          <Link to={postPath(post.id)} className="text-muted-foreground hover:underline">
+          <PostLink postId={post.id} className="text-muted-foreground hover:underline">
             <time dateTime={post.createdAt} title={new Date(post.createdAt).toLocaleString()}>
               {formatPostTime(post.createdAt)}
             </time>
-          </Link>
+          </PostLink>
           {isOwn && (
             <Button
               variant="ghost"
@@ -124,10 +124,10 @@ export function PostCard({ post, onDeleted, onPostPage = false }: PostCardProps)
           <div className="flex flex-wrap items-center gap-x-4">
             <LikeButton target={{ kind: "post", id: post.id }} initial={post} />
             <Button asChild variant="ghost" size="xs" className="text-muted-foreground">
-              <Link to={postPath(post.id)}>
+              <PostLink postId={post.id}>
                 <MessageCircle />
                 {formatCommentCount(post.commentCount)}
-              </Link>
+              </PostLink>
             </Button>
           </div>
         )}

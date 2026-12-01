@@ -11,7 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { rememberedLoadStatus } from "@/lib/page-reveal";
 import { profilePath } from "@/lib/profiles";
-import { commentsQuery, postDeleted, postQuery } from "@/lib/remembered";
+import { commentsQuery, commentsQueryKey, postDeleted, postQuery, postQueryKey } from "@/lib/remembered";
+import { useArrivalStaleTime } from "@/lib/use-arrival-stale-time";
 import { usePageReveal } from "@/lib/use-page-reveal";
 
 /**
@@ -31,9 +32,12 @@ function PostView({ postId }: { postId: string }) {
   const queryClient = useQueryClient();
   // Set once a refresh finds the Post that was showing deleted; from then on nothing here loads again.
   const [gone, setGone] = useState(false);
-  // The Comments load alongside the Post rather than after it.
-  const post = useQuery({ ...postQuery(queryClient, postId), enabled: !gone });
-  const comments = useQuery({ ...commentsQuery(postId), enabled: !gone });
+  // The Comments load alongside the Post rather than after it. A preload of either that's still running or just
+  // finished is this arrival's load, so it isn't refreshed again.
+  const postStaleTime = useArrivalStaleTime(postQueryKey(postId));
+  const commentsStaleTime = useArrivalStaleTime(commentsQueryKey(postId));
+  const post = useQuery({ ...postQuery(queryClient, postId), staleTime: postStaleTime, enabled: !gone });
+  const comments = useQuery({ ...commentsQuery(postId), staleTime: commentsStaleTime, enabled: !gone });
 
   // The Post shown (from its card or remembered) may be out of date: a refresh that finds it deleted forgets it
   // everywhere, as deleting your own does. Any other failed refresh keeps it on screen, and is only logged.
