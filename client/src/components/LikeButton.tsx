@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Heart } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { postLikeChanged } from "@/lib/feeds";
+import { commentLikeChanged, postLikeChanged } from "@/lib/remembered";
 import { formatLikeCount, type LikeState, type LikeTarget, setLiked, toggledLike } from "@/lib/likes";
 
 type LikeButtonProps = {
@@ -15,7 +15,7 @@ type LikeButtonProps = {
 
 /**
  * The target's like count; pressing it Likes or unLikes the target, showing the change before the server confirms it.
- * Once the server confirms a Post's Like, every remembered Feed shows it too.
+ * Once the server confirms it, every remembered copy of the Post or Comment shows it too.
  */
 export function LikeButton({ target, initial, size = "xs" }: LikeButtonProps) {
   const [state, setState] = useState(initial);
@@ -41,6 +41,7 @@ export function LikeButton({ target, initial, size = "xs" }: LikeButtonProps) {
       const confirmed = await setLiked(target, next.likedByMe);
       setState(confirmed);
       if (target.kind === "post") postLikeChanged(queryClient, target.id, confirmed);
+      else commentLikeChanged(queryClient, target, confirmed);
     } catch (error) {
       console.error(error);
       setState(before);

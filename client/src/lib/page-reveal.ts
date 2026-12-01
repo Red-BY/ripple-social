@@ -29,3 +29,13 @@ export function pageRevealStatus({ main, part, revealed }: PageLoads): PageRevea
   if (main === "loading" || (part === "loading" && !revealed)) return "loading";
   return "ready";
 }
+
+/**
+ * Where a remembered load (ADR-0004) stands: anything remembered is loaded from the first frame, even while it
+ * refreshes or after a refresh failed, which keeps it on screen with no error; only with nothing remembered is it
+ * loading or failed.
+ */
+export function rememberedLoadStatus({ data, status }: { data: unknown; status: "pending" | "error" | "success" }): LoadStatus {
+  if (data !== undefined) return "loaded";
+  return status === "error" ? "error" : "loading";
+}

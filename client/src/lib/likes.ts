@@ -4,8 +4,8 @@ import { postPath } from "./posts";
 /** How a Post or Comment's Likes look to the signed-in User; mirrors LikeState in server/src/likes/likes.ts. */
 export type LikeState = { likeCount: number; likedByMe: boolean };
 
-/** Something the signed-in User can Like. */
-export type LikeTarget = { kind: "post" | "comment"; id: string };
+/** Something the signed-in User can Like: a Post, or a Comment on the Post with `postId`. */
+export type LikeTarget = { kind: "post"; id: string } | { kind: "comment"; id: string; postId: string };
 
 function likePath({ kind, id }: LikeTarget): string {
   return kind === "post" ? `${postPath(id)}/like` : `/comments/${encodeURIComponent(id)}/like`;

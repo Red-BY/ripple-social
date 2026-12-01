@@ -20,7 +20,7 @@ export type PagedList<T> = {
  * keyed on what it fetches), then `loadMore` appends the next. A response that arrives after the list
  * has moved on, to a new `fetchPage`, a retry, or leaving the page, is ignored.
  * With `keepWhileRefreshing` (a search), a new `fetchPage` keeps the loaded items on screen, marked `refreshing`, until
- * its first page replaces them; without it (a User's Posts, which mustn't show under another User's Profile) it shows loading.
+ * its first page replaces them; without it (a User's followers, which mustn't show under another User's) it shows loading.
  */
 export function usePagedList<T>(
   fetchPage: (cursor?: string) => Promise<PagedItems<T>>,
@@ -38,7 +38,7 @@ export function usePagedList<T>(
   const requested = useRef<{ generation: number; cursor: string } | null>(null);
 
   // A new `fetchPage` is a different list: show it loading (or refreshing) from this render on, not the old list's
-  // items as they were until the effect below catches up (say, one User's Posts under another User's Profile).
+  // items as they were until the effect below catches up (say, one User's followers under another User's).
   const [listFor, setListFor] = useState(() => fetchPage);
   if (listFor !== fetchPage) {
     setListFor(() => fetchPage);

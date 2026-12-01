@@ -16,7 +16,7 @@ export type Post = LikeState & {
   createdAt: string;
   author: UserLabel;
   commentCount: number;
-  /** The newest 2 Comments, oldest first, for the Post's card; the Post page fetches them all. */
+  /** The newest CARD_COMMENT_COUNT Comments, oldest first, for the Post's card; the Post page fetches them all. */
   latestComments: Comment[];
 };
 
@@ -25,6 +25,9 @@ export type PostImage = { url: string; width: number | null; height: number | nu
 
 /** One page of Posts, newest first; nextCursor fetches the page after it and is null on the last page. */
 export type PagedPosts = { posts: Post[]; nextCursor: string | null };
+
+/** How many of its newest Comments a Post's card shows; mirrors CARD_COMMENT_COUNT in server/src/posts/posts.ts. */
+export const CARD_COMMENT_COUNT = 2;
 
 /** Mirrors the limit in server/src/posts/posts.ts, so the composer can stop overlong input before sending it. */
 export const MAX_POST_TEXT_LENGTH = 280;

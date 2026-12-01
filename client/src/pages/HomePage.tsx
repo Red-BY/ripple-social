@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router";
 import { FeedPosts } from "@/components/FeedPosts";
 import { Page } from "@/components/Page";
 import { PostComposer } from "@/components/PostComposer";
-import { postWritten } from "@/lib/feeds";
+import { postWritten } from "@/lib/remembered";
 import { FEEDS, type Feed, type Post } from "@/lib/posts";
 import { useFeedScroll } from "@/lib/use-feed-scroll";
 import { cn } from "@/lib/utils";

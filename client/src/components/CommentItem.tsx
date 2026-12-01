@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
@@ -6,28 +7,33 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { deleteComment, type Comment } from "@/lib/comments";
 import { profilePath } from "@/lib/profiles";
+import { commentDeleted } from "@/lib/remembered";
 import { formatPostTime } from "./post-time";
 
 type CommentItemProps = {
   comment: Comment;
-  /** Given, the signed-in author can delete this Comment, and this is called once they have. Omit for a read-only preview. */
-  onDeleted?: (comment: Comment) => void;
+  /**
+   * The signed-in author can delete this Comment (on the Post page), which then leaves every remembered copy of it.
+   * Off for a read-only preview, such as a Post card's newest Comments.
+   */
+  deletable?: boolean;
 };
 
 /** A Comment with its author, time, and Likes. */
-export function CommentItem({ comment, onDeleted }: CommentItemProps) {
+export function CommentItem({ comment, deletable = false }: CommentItemProps) {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canDelete = onDeleted !== undefined && comment.author.username === user?.username;
+  const queryClient = useQueryClient();
+  const canDelete = deletable && comment.author.username === user?.username;
 
   async function handleDelete() {
-    if (!onDeleted || !window.confirm("Delete this Comment? This can't be undone.")) return;
+    if (!window.confirm("Delete this Comment? This can't be undone.")) return;
     setError(null);
     setDeleting(true);
     try {
       await deleteComment(comment.id);
-      onDeleted(comment);
+      commentDeleted(queryClient, comment);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Couldn't delete this Comment. Please try again.");
       setDeleting(false);
@@ -65,7 +71,7 @@ export function CommentItem({ comment, onDeleted }: CommentItemProps) {
       </div>
       <p className="whitespace-pre-line break-words">{comment.text}</p>
       <div>
-        <LikeButton target={{ kind: "comment", id: comment.id }} initial={comment} />
+        <LikeButton target={{ kind: "comment", id: comment.id, postId: comment.postId }} initial={comment} />
       </div>
       {error && (
         <p role="alert" className="text-destructive">

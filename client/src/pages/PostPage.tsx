@@ -1,5 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Page } from "@/components/Page";
 import { PostCard } from "@/components/PostCard";
@@ -8,71 +8,51 @@ import { PostStats } from "@/components/PostStats";
 import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
-import { fetchPost, type Post } from "@/lib/posts";
+import { rememberedLoadStatus } from "@/lib/page-reveal";
 import { profilePath } from "@/lib/profiles";
-import { useComments } from "@/lib/use-comments";
+import { commentsQuery, postQuery } from "@/lib/remembered";
 import { usePageReveal } from "@/lib/use-page-reveal";
-import { useRetry } from "@/lib/use-retry";
 
-type State =
-  | { status: "loading" }
-  | { status: "loaded"; post: Post }
-  | { status: "error"; message: string; notFound: boolean };
-
-/** A single Post, its Likes and comment count, and all its Comments, fetched in parallel and revealed together. */
+/**
+ * A single Post, its Likes and comment count, and all its Comments, fetched in parallel and revealed together.
+ * Both are remembered for the session: coming back shows them at once and refreshes them quietly.
+ */
 export function PostPage() {
   const { postId = "" } = useParams();
+  // Each Post starts afresh, so moving straight to a remembered one shows it at once, even from a skeleton still
+  // within its shortest showing, and to one that isn't remembered reveals it as a first load does.
+  return <PostView key={postId} postId={postId} />;
+}
+
+function PostView({ postId }: { postId: string }) {
   const navigate = useNavigate();
-  const [state, setState] = useState<State>({ status: "loading" });
-  const resetPost = useCallback(() => setState({ status: "loading" }), []);
-  const { attempt, retry: retryPost } = useRetry(resetPost);
-
-  // Moving straight to another Post shows it loading from this render on, not the previous Post.
-  const [postFor, setPostFor] = useState(postId);
-  if (postFor !== postId) {
-    setPostFor(postId);
-    setState({ status: "loading" });
-  }
-
-  useEffect(() => {
-    let current = true;
-    fetchPost(postId)
-      .then((post) => current && setState({ status: "loaded", post }))
-      .catch((error: unknown) => {
-        if (!current) return;
-        const notFound = error instanceof ApiError && error.status === 404;
-        const message = notFound ? "This Post doesn't exist. It may have been deleted." : "Couldn't load this Post.";
-        setState({ status: "error", message, notFound });
-      });
-    return () => {
-      current = false;
-    };
-  }, [postId, attempt]);
-
   // The Comments load alongside the Post rather than after it.
-  const comments = useComments(postId);
+  const post = useQuery(postQuery(postId));
+  const comments = useQuery(commentsQuery(postId));
 
   // Once revealed, Try again on the Comments' error reloads only the Comments, under the Post.
-  const { status, revealing, skeletonVisible } = usePageReveal(state.status, comments.state.status);
+  const { status, revealing, skeletonVisible } = usePageReveal(rememberedLoadStatus(post), rememberedLoadStatus(comments));
 
-  const retry = useCallback(() => {
-    retryPost();
-    comments.retry();
-  }, [retryPost, comments.retry]);
-
-  if (revealing && status === "mainError" && state.status === "error") {
+  if (revealing && status === "mainError") {
+    const notFound = post.error instanceof ApiError && post.error.status === 404;
+    const retry = () => {
+      void post.refetch();
+      void comments.refetch();
+    };
     return (
       <Page>
         <h1 className="sr-only">Post</h1>
-        <ErrorState message={state.message} onRetry={state.notFound ? undefined : retry} />
+        <ErrorState
+          message={notFound ? "This Post doesn't exist. It may have been deleted." : "Couldn't load this Post."}
+          onRetry={notFound ? undefined : retry}
+        />
       </Page>
     );
   }
-  const shown = revealing && state.status === "loaded" ? state.post : null;
+  const shown = revealing ? (post.data ?? null) : null;
   // The loaded Comments' own count, so it's right from the first revealed frame and follows adding and deleting;
   // the count the Post came with only while they're unavailable (failed, or loading again).
-  const commentCount =
-    comments.state.status === "loaded" ? comments.state.comments.length : (shown?.commentCount ?? 0);
+  const commentCount = comments.data?.length ?? shown?.commentCount ?? 0;
   return (
     <Page>
       <h1 className="sr-only">Post</h1>
@@ -92,7 +72,7 @@ export function PostPage() {
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">Comments</h2>
         {shown ? (
-          <PostComments postId={shown.id} comments={comments} />
+          <PostComments postId={shown.id} query={comments} />
         ) : (
           <PostCommentsSkeleton visible={skeletonVisible} />
         )}

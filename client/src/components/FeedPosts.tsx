@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorState, PostListSkeleton, Spinner } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { feedQuery } from "@/lib/feeds";
+import { feedQuery } from "@/lib/remembered";
 import type { Feed } from "@/lib/posts";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
 

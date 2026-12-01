@@ -1,5 +1,5 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Avatar } from "@/components/Avatar";
@@ -10,86 +10,52 @@ import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
-import type { Relationship } from "@/lib/follows";
-import { fetchPostsBy } from "@/lib/posts";
-import { fetchProfile, followersPath, type Profile } from "@/lib/profiles";
+import { rememberedLoadStatus } from "@/lib/page-reveal";
+import { followersPath, type Profile } from "@/lib/profiles";
+import { profilePostsQuery, profileQuery } from "@/lib/remembered";
 import { usePageReveal } from "@/lib/use-page-reveal";
-import { usePagedList } from "@/lib/use-paged-list";
-import { useRetry } from "@/lib/use-retry";
 
-type State =
-  | { status: "loading" }
-  | { status: "loaded"; profile: Profile }
-  | { status: "error"; message: string; notFound: boolean };
-
-/** A User's Profile and their Posts, fetched in parallel and revealed together. */
+/**
+ * A User's Profile and their Posts, fetched in parallel and revealed together. Both are remembered for the session:
+ * coming back shows the header and every loaded page of Posts at once, and refreshes them quietly.
+ */
 export function ProfilePage() {
   const { username = "" } = useParams();
+  // Each Profile starts afresh, so moving straight to a remembered one shows it at once, even from a skeleton still
+  // within its shortest showing, and to one that isn't remembered reveals it as a first load does.
+  return <ProfileView key={username} username={username} />;
+}
+
+function ProfileView({ username }: { username: string }) {
   const { user } = useAuth();
-  const [state, setState] = useState<State>({ status: "loading" });
-  const resetProfile = useCallback(() => setState({ status: "loading" }), []);
-  const { attempt, retry: retryProfile } = useRetry(resetProfile);
-
-  // Moving straight to another Profile shows it loading from this render on, not the previous User's header.
-  const [profileFor, setProfileFor] = useState(username);
-  if (profileFor !== username) {
-    setProfileFor(username);
-    setState({ status: "loading" });
-  }
-
-  useEffect(() => {
-    let current = true;
-    fetchProfile(username)
-      .then((profile) => current && setState({ status: "loaded", profile }))
-      .catch((error: unknown) => {
-        if (!current) return;
-        const notFound = error instanceof ApiError && error.status === 404;
-        const message = notFound ? `There's no User called @${username}.` : "Couldn't load this Profile.";
-        setState({ status: "error", message, notFound });
-      });
-    return () => {
-      current = false;
-    };
-  }, [username, attempt]);
-
   // The first page of Posts loads alongside the Profile rather than after it.
-  const fetchPage = useCallback(
-    (cursor?: string) => fetchPostsBy(username, cursor).then(({ posts, nextCursor }) => ({ items: posts, nextCursor })),
-    [username],
-  );
-  const posts = usePagedList(fetchPage);
+  const profile = useQuery(profileQuery(username));
+  const posts = useInfiniteQuery(profilePostsQuery(username));
 
   // Once revealed, Try again on the Posts' error reloads only the Posts, under the header.
-  const { status, revealing, skeletonVisible } = usePageReveal(state.status, posts.state.status);
+  const { status, revealing, skeletonVisible } = usePageReveal(rememberedLoadStatus(profile), rememberedLoadStatus(posts));
 
-  const retry = useCallback(() => {
-    retryProfile();
-    posts.retry();
-  }, [retryProfile, posts.retry]);
-
-  if (revealing && status === "mainError" && state.status === "error") {
+  if (revealing && status === "mainError") {
+    const notFound = profile.error instanceof ApiError && profile.error.status === 404;
+    const retry = () => {
+      void profile.refetch();
+      void posts.refetch();
+    };
     return (
       <Page className="gap-8">
-        <ErrorState message={state.message} onRetry={state.notFound ? undefined : retry} />
+        <ErrorState
+          message={notFound ? `There's no User called @${username}.` : "Couldn't load this Profile."}
+          onRetry={notFound ? undefined : retry}
+        />
       </Page>
     );
   }
-  const shown = revealing && state.status === "loaded" ? state.profile : null;
+  const shown = revealing ? (profile.data ?? null) : null;
   const isOwn = shown !== null && shown.username === user?.username;
   return (
     <Page className="gap-8">
       {shown ? (
-        <ProfileDetails
-          profile={shown}
-          isOwn={isOwn}
-          onRelationshipChange={(relationship) =>
-            setState((previous) =>
-              previous.status === "loaded"
-                ? { ...previous, profile: withRelationship(previous.profile, relationship) }
-                : previous,
-            )
-          }
-        />
+        <ProfileDetails profile={shown} isOwn={isOwn} />
       ) : (
         <ProfileSkeleton visible={skeletonVisible} />
       )}
@@ -97,7 +63,7 @@ export function ProfilePage() {
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">Posts</h2>
         {shown ? (
-          <ProfilePosts username={shown.username} isOwn={isOwn} list={posts} />
+          <ProfilePosts username={shown.username} isOwn={isOwn} query={posts} />
         ) : (
           <ProfilePostsSkeleton visible={skeletonVisible} />
         )}
@@ -146,19 +112,8 @@ function ProfileSkeleton({ visible }: { visible: boolean }) {
   );
 }
 
-/** The Profile after the signed-in User's relationship to it changes; unfollowing drops a follower. */
-function withRelationship(profile: Profile, relationship: Relationship): Profile {
-  const unfollowed = profile.relationship === "following" && relationship !== "following";
-  return { ...profile, relationship, followerCount: profile.followerCount - (unfollowed ? 1 : 0) };
-}
-
-type ProfileDetailsProps = {
-  profile: Profile;
-  isOwn: boolean;
-  onRelationshipChange: (relationship: Relationship) => void;
-};
-
-function ProfileDetails({ profile, isOwn, onRelationshipChange }: ProfileDetailsProps) {
+/** The Profile's header; Following or unfollowing from it changes every remembered copy, which it then shows. */
+function ProfileDetails({ profile, isOwn }: { profile: Profile; isOwn: boolean }) {
   return (
     <section className="flex flex-col gap-4 sm:flex-row sm:items-start">
       <Avatar displayName={profile.displayName} src={profile.avatarUrl} className="size-24 text-3xl" />
@@ -184,11 +139,7 @@ function ProfileDetails({ profile, isOwn, onRelationshipChange }: ProfileDetails
             </Button>
           )}
           {profile.relationship && (
-            <FollowButton
-              username={profile.username}
-              relationship={profile.relationship}
-              onChange={onRelationshipChange}
-            />
+            <FollowButton username={profile.username} relationship={profile.relationship} />
           )}
         </div>
         {profile.bio && <p className="whitespace-pre-line break-words">{profile.bio}</p>}

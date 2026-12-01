@@ -1,11 +1,11 @@
+import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
 import { PenLine } from "lucide-react";
 import { Link } from "react-router";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorState, PostListSkeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import type { Post } from "@/lib/posts";
+import type { PagedPosts } from "@/lib/posts";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
-import type { PagedList } from "@/lib/use-paged-list";
 
 /** How many Post-shaped rows stand in for a Profile's Posts while they load: roughly a screen's worth. */
 const PROFILE_POSTS_SKELETON_COUNT = 4;
@@ -13,57 +13,64 @@ const PROFILE_POSTS_SKELETON_COUNT = 4;
 type ProfilePostsProps = {
   username: string;
   isOwn: boolean;
-  /** The User's Posts, paged through by the Profile page, which reveals their first page with the header. */
-  list: PagedList<Post>;
+  /**
+   * The User's remembered Posts, loaded by the Profile page, which reveals their first page with the header. A quiet
+   * refresh refetches every loaded page; one that fails keeps them, with no error shown.
+   */
+  query: UseInfiniteQueryResult<InfiniteData<PagedPosts>>;
 };
 
 /** A User's Posts, newest first, a page at a time. Posts are written on the home page, not here. */
-export function ProfilePosts({ username, isOwn, list }: ProfilePostsProps) {
-  const { state, loadMore, retry, removeItem } = list;
+export function ProfilePosts({ username, isOwn, query }: ProfilePostsProps) {
+  const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage, refetch } = query;
 
-  // The first page arrives with the header; only Try again on its error loads here, showing the skeleton when slow.
-  const display = useLoadingDisplay(state.status === "loading");
-  if (display !== "content" || state.status === "loading") {
+  // The first page arrives with the header (or is remembered); only Try again on its error loads here, showing the
+  // skeleton when slow.
+  const display = useLoadingDisplay(query.status === "pending");
+  if (display !== "content" || query.status === "pending") {
     return <ProfilePostsSkeleton visible={display !== "nothing"} />;
   }
+  if (data === undefined) return <ErrorState message="Couldn't load these Posts." onRetry={() => void refetch()} />;
 
+  const posts = data.pages.flatMap((page) => page.posts);
   return (
     <>
-      {state.status === "error" && <ErrorState message="Couldn't load these Posts." onRetry={retry} />}
-      {state.status === "loaded" && (
-        <>
-          {state.items.length === 0 ? (
-            <EmptyState
-              icon={PenLine}
-              title={isOwn ? "You haven't posted yet" : "No Posts yet"}
-              action={
-                isOwn && (
-                  <Button asChild>
-                    <Link to="/">Write a Post</Link>
-                  </Button>
-                )
-              }
-            >
-              {isOwn ? "Your Posts will show up here." : `When @${username} posts, it'll show up here.`}
-            </EmptyState>
-          ) : (
-            <div>
-              {state.items.map((post) => (
-                <PostCard key={post.id} post={post} onDeleted={removeItem} />
-              ))}
-            </div>
-          )}
-          {state.moreFailed && (
-            <p role="alert" className="text-sm text-destructive">
-              Couldn't load more Posts. Please try again.
-            </p>
-          )}
-          {state.nextCursor && (
-            <Button variant="outline" className="self-center" disabled={state.loadingMore} onClick={() => void loadMore()}>
-              {state.loadingMore ? "Loading…" : "Load more"}
-            </Button>
-          )}
-        </>
+      {posts.length === 0 ? (
+        <EmptyState
+          icon={PenLine}
+          title={isOwn ? "You haven't posted yet" : "No Posts yet"}
+          action={
+            isOwn && (
+              <Button asChild>
+                <Link to="/">Write a Post</Link>
+              </Button>
+            )
+          }
+        >
+          {isOwn ? "Your Posts will show up here." : `When @${username} posts, it'll show up here.`}
+        </EmptyState>
+      ) : (
+        <div>
+          {posts.map((post) => (
+            <PostCard key={post.id} post={post} />
+          ))}
+        </div>
+      )}
+      {isFetchNextPageError && !isFetching && (
+        <p role="alert" className="text-sm text-destructive">
+          Couldn't load more Posts. Please try again.
+        </p>
+      )}
+      {hasNextPage && (
+        // Not while the Posts are refreshing: loading the next page would cancel the refresh, which may change it.
+        <Button
+          variant="outline"
+          className="self-center"
+          disabled={isFetching}
+          onClick={() => void fetchNextPage({ cancelRefetch: false })}
+        >
+          {isFetchingNextPage ? "Loading…" : "Load more"}
+        </Button>
       )}
     </>
   );

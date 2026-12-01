@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageRevealStatus } from "./page-reveal";
+import { pageRevealStatus, rememberedLoadStatus } from "./page-reveal";
 
 // The main load is what the page is about (a Profile, a Post); the part loads alongside it (its Posts, its Comments).
 describe("pageRevealStatus", () => {
@@ -25,5 +25,17 @@ describe("pageRevealStatus", () => {
 
   it("keeps revealed main content up while only its part loads again (Try again on the part's error)", () => {
     expect(pageRevealStatus({ main: "loaded", part: "loading", revealed: true })).toBe("ready");
+  });
+});
+
+describe("rememberedLoadStatus", () => {
+  it("counts remembered content as loaded, even while it refreshes or after a refresh failed", () => {
+    expect(rememberedLoadStatus({ data: "post", status: "success" })).toBe("loaded");
+    expect(rememberedLoadStatus({ data: "post", status: "error" })).toBe("loaded");
+  });
+
+  it("is loading or failed only while there's nothing remembered to show", () => {
+    expect(rememberedLoadStatus({ data: undefined, status: "pending" })).toBe("loading");
+    expect(rememberedLoadStatus({ data: undefined, status: "error" })).toBe("error");
   });
 });

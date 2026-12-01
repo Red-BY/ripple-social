@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Camera } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
@@ -13,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
 import { ACCEPTED_IMAGE_TYPES, imageFileProblem } from "@/lib/images";
 import { editProfile, MAX_BIO_LENGTH, MAX_DISPLAY_NAME_LENGTH, profilePath, uploadAvatar } from "@/lib/profiles";
+import { profileEdited } from "@/lib/remembered";
 
 /** The signed-in User edits their own avatar, display name, and bio. */
 export function ProfileEditPage() {
@@ -24,6 +26,7 @@ export function ProfileEditPage() {
 function ProfileEditForm({ user }: { user: User }) {
   const { refreshUser } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [bio, setBio] = useState(user.bio);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +37,7 @@ function ProfileEditForm({ user }: { user: User }) {
     setError(null);
     setSubmitting(true);
     try {
-      await editProfile(user.username, { displayName, bio });
+      profileEdited(queryClient, await editProfile(user.username, { displayName, bio }));
       // The upload already succeeded, so a failed refresh isn't an error to show here.
       refreshUser().catch((error: unknown) => console.error(error));
       navigate(profilePath(user.username));
@@ -95,6 +98,7 @@ function ProfileEditForm({ user }: { user: User }) {
 /** The signed-in User's avatar, replaced as soon as they choose a new image (the Save button isn't needed). */
 function AvatarField({ user }: { user: User }) {
   const { refreshUser } = useAuth();
+  const queryClient = useQueryClient();
   // Shown straight from the upload, while the signed-in User (and so every other avatar of theirs) refreshes.
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +115,9 @@ function AvatarField({ user }: { user: User }) {
     if (problem) return;
     setUploading(true);
     try {
-      setAvatarUrl((await uploadAvatar(user.username, file)).avatarUrl);
+      const profile = await uploadAvatar(user.username, file);
+      setAvatarUrl(profile.avatarUrl);
+      profileEdited(queryClient, profile);
       // The upload already succeeded, so a failed refresh isn't an error to show here.
       refreshUser().catch((error: unknown) => console.error(error));
     } catch (caught) {

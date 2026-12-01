@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { CharacterRing } from "@/components/CharacterRing";
 import { isOverLimit } from "@/components/character-ring";
@@ -5,16 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
-import { createComment, MAX_COMMENT_TEXT_LENGTH, type Comment } from "@/lib/comments";
+import { createComment, MAX_COMMENT_TEXT_LENGTH } from "@/lib/comments";
+import { commentAdded } from "@/lib/remembered";
 
 /** The id of the Comment composer's text box, so other parts of the Post page can move focus to it. */
 export const COMMENT_TEXT_ID = "comment-text";
 
-/** Where the signed-in User writes a Comment on a Post. */
-export function CommentComposer({ postId, onCommented }: { postId: string; onCommented: (comment: Comment) => void }) {
+/** Where the signed-in User writes a Comment on a Post; it then shows in every remembered copy of the Post. */
+export function CommentComposer({ postId }: { postId: string }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const queryClient = useQueryClient();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,7 +26,7 @@ export function CommentComposer({ postId, onCommented }: { postId: string; onCom
     try {
       const comment = await createComment(postId, text);
       setText("");
-      onCommented(comment);
+      commentAdded(queryClient, comment);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Something went wrong. Please try again.");
     } finally {

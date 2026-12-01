@@ -9,7 +9,7 @@ import { CommentItem } from "@/components/CommentItem";
 import { LikeButton } from "@/components/LikeButton";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { postDeleted } from "@/lib/feeds";
+import { postDeleted } from "@/lib/remembered";
 import { deletePost, postPath, type Post, type PostImage } from "@/lib/posts";
 import { profilePath } from "@/lib/profiles";
 import { formatCommentCount } from "./comment-count";
@@ -17,7 +17,7 @@ import { formatPostTime } from "./post-time";
 
 type PostCardProps = {
   post: Post;
-  /** Called once the signed-in author has deleted this Post, which has by then left every remembered Feed. */
+  /** Called once the signed-in author has deleted this Post, which has by then left everything remembered. */
   onDeleted?: (post: Post) => void;
   /**
    * The card is the Post page's own Post: it doesn't open the Post on a click, and leaves Likes, the comment count,
