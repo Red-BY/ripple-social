@@ -112,9 +112,31 @@ export function profilePostsQuery(username: string) {
   return pagedQuery(profilePostsQueryKey(username), (cursor) => fetchPostsBy(username, cursor));
 }
 
-/** A Post, for its own page. */
-export function postQuery(postId: string) {
-  return queryOptions({ queryKey: postQueryKey(postId), queryFn: () => fetchPost(postId) });
+/**
+ * A Post, for its own page. One that isn't remembered but is listed on a card (in a Feed or a Profile's Posts) starts
+ * from that card's copy, so it shows in the first frame and refreshes at once; a Post no card lists (a pasted link)
+ * starts with nothing.
+ */
+export function postQuery(client: QueryClient, postId: string) {
+  return queryOptions({
+    queryKey: postQueryKey(postId),
+    queryFn: () => fetchPost(postId),
+    initialData: () => listedPost(client, postId)?.post,
+    initialDataUpdatedAt: () => listedPost(client, postId)?.updatedAt,
+  });
+}
+
+/** The most recently loaded copy of the Post with `postId` in any remembered list of Posts, and when it was loaded. */
+function listedPost(client: QueryClient, postId: string): { post: Post; updatedAt: number } | undefined {
+  let found: { post: Post; updatedAt: number } | undefined;
+  for (const root of [FEED, PROFILE_POSTS]) {
+    for (const query of client.getQueryCache().findAll({ queryKey: [root] })) {
+      const { data, dataUpdatedAt } = query.state as { data: PostPages | undefined; dataUpdatedAt: number };
+      const post = data?.pages.flatMap((page) => page.posts).find((listed) => listed.id === postId);
+      if (post && (!found || dataUpdatedAt > found.updatedAt)) found = { post, updatedAt: dataUpdatedAt };
+    }
+  }
+  return found;
 }
 
 /** All of a Post's Comments, oldest first. */
@@ -177,7 +199,10 @@ export function postWritten(client: QueryClient, post: Post): void {
   changeRemembered(client, profilePostsQueryKey(post.author.username), withPostOnTop(post));
 }
 
-/** The signed-in User deleted the Post with `postId`: it leaves every remembered list, and its page is forgotten. */
+/**
+ * The Post with `postId` is gone: the signed-in User deleted it, or a refresh found it deleted. It leaves every
+ * remembered list, and its page and Comments are forgotten, so going Back never shows it.
+ */
 export function postDeleted(client: QueryClient, postId: string): void {
   changePostLists(client, (posts) => posts.filter((listed) => listed.id !== postId));
   client.removeQueries({ queryKey: postQueryKey(postId), exact: true });

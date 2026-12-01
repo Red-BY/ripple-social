@@ -1,5 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Page } from "@/components/Page";
 import { PostCard } from "@/components/PostCard";
@@ -10,12 +11,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { rememberedLoadStatus } from "@/lib/page-reveal";
 import { profilePath } from "@/lib/profiles";
-import { commentsQuery, postQuery } from "@/lib/remembered";
+import { commentsQuery, postDeleted, postQuery } from "@/lib/remembered";
 import { usePageReveal } from "@/lib/use-page-reveal";
 
 /**
  * A single Post, its Likes and comment count, and all its Comments, fetched in parallel and revealed together.
- * Both are remembered for the session: coming back shows them at once and refreshes them quietly.
+ * Both are remembered for the session: coming back shows them at once and refreshes them quietly. A Post opened from
+ * its card shows from the card's copy in the first frame, as a remembered one does, while only its Comments load.
  */
 export function PostPage() {
   const { postId = "" } = useParams();
@@ -26,15 +28,28 @@ export function PostPage() {
 
 function PostView({ postId }: { postId: string }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // Set once a refresh finds the Post that was showing deleted; from then on nothing here loads again.
+  const [gone, setGone] = useState(false);
   // The Comments load alongside the Post rather than after it.
-  const post = useQuery(postQuery(postId));
-  const comments = useQuery(commentsQuery(postId));
+  const post = useQuery({ ...postQuery(queryClient, postId), enabled: !gone });
+  const comments = useQuery({ ...commentsQuery(postId), enabled: !gone });
 
+  // The Post shown (from its card or remembered) may be out of date: a refresh that finds it deleted forgets it
+  // everywhere, as deleting your own does. Any other failed refresh keeps it on screen, and is only logged.
+  if (!gone && post.data !== undefined && isNotFound(post.error)) setGone(true);
+  useEffect(() => {
+    if (gone) postDeleted(queryClient, postId);
+  }, [gone, queryClient, postId]);
+
+  // A Post there from the first frame shows at once, its Comments loading under it; otherwise both reveal together.
   // Once revealed, Try again on the Comments' error reloads only the Comments, under the Post.
-  const { status, revealing, skeletonVisible } = usePageReveal(rememberedLoadStatus(post), rememberedLoadStatus(comments));
+  const { status, revealing, skeletonVisible } = usePageReveal(rememberedLoadStatus(post), rememberedLoadStatus(comments), {
+    revealMainAtOnce: true,
+  });
 
-  if (revealing && status === "mainError") {
-    const notFound = post.error instanceof ApiError && post.error.status === 404;
+  if (gone || (revealing && status === "mainError")) {
+    const notFound = gone || isNotFound(post.error);
     const retry = () => {
       void post.refetch();
       void comments.refetch();
@@ -79,6 +94,10 @@ function PostView({ postId }: { postId: string }) {
       </section>
     </Page>
   );
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
 }
 
 /**

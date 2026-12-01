@@ -1,4 +1,4 @@
-import { type InfiniteData, InfiniteQueryObserver, type QueryClient } from "@tanstack/react-query";
+import { type InfiniteData, InfiniteQueryObserver, type QueryClient, QueryObserver } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Comment } from "./comments";
 import type { Feed, PagedPosts, Post } from "./posts";
@@ -16,6 +16,7 @@ import {
   followRequestsQueryKey,
   postDeleted,
   postLikeChanged,
+  postQuery,
   postQueryKey,
   postWritten,
   profileEdited,
@@ -192,6 +193,38 @@ describe("postDeleted", () => {
     expect(client.getQueryData(postQueryKey("b"))).toBeUndefined();
     expect(client.getQueryData(commentsQueryKey("b"))).toBeUndefined();
     expect(client.getQueryData<Post>(postQueryKey("a"))?.id).toBe("a");
+  });
+});
+
+/** The Post page's query for `postId`, loading the Post from `fetchPost` instead of the server. */
+function postQueryWith(postId: string, fetchPost: () => Promise<Post>) {
+  return { ...postQuery(client, postId), queryFn: fetchPost };
+}
+
+describe("postQuery", () => {
+  it("shows a Post listed on a card at once, then swaps in the Post as loaded", async () => {
+    remember(client, "discover", [[post("x"), post("a", { likeCount: 4 })]]);
+    const loaded = deferred<Post>();
+    const onScreen = new QueryObserver(client, postQueryWith("a", () => loaded.promise));
+    expect(onScreen.getCurrentResult().data).toMatchObject({ id: "a", likeCount: 4 });
+    const unsubscribe = onScreen.subscribe(() => {});
+    expect(onScreen.getCurrentResult().fetchStatus).toBe("fetching");
+    loaded.resolve(post("a", { likeCount: 5 }));
+    await vi.waitFor(() => expect(onScreen.getCurrentResult().data).toMatchObject({ likeCount: 5 }));
+    unsubscribe();
+  });
+
+  it("finds the Post among a Profile's Posts too", () => {
+    rememberProfilePosts(client, "ada", [[post("b")], [post("a", { text: "From the Profile" })]]);
+    const onScreen = new QueryObserver(client, postQueryWith("a", () => new Promise<Post>(() => {})));
+    expect(onScreen.getCurrentResult().data).toMatchObject({ id: "a", text: "From the Profile" });
+  });
+
+  it("starts with nothing when no card lists the Post, as for a pasted link", () => {
+    remember(client, "following", [[post("b")]]);
+    const onScreen = new QueryObserver(client, postQueryWith("a", () => new Promise<Post>(() => {})));
+    expect(onScreen.getCurrentResult().data).toBeUndefined();
+    expect(onScreen.getCurrentResult().status).toBe("pending");
   });
 });
 

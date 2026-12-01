@@ -4,6 +4,12 @@ Coming back to a page already loaded this session should show what was loaded at
 
 The skeleton timing and reveal rules (`loadingDisplay`, `pageRevealStatus`) stay our own, fed by whether a query has data yet: remembered content counts as content from the first frame. TanStack replaces the hand-built paged list and per-page fetch hooks.
 
+## A first visit uses what's already loaded
+
+A Post opened from its card (in a Feed or a Profile's Posts) is shown in the first frame from that card's copy, as if it were remembered, then refreshes quietly; only its Comments load with the first-load timing. That makes it possible to show a Post that has since been deleted, so a refresh of a showing Post that finds it gone (404) switches the page to its "doesn't exist" message and forgets the Post everywhere, as deleting your own does.
+
+Profiles, and the Comments under a Post, have no such copy. We decided to preload them on intent instead (#35, not yet built): a pointer resting on a link to one for about 80ms, keyboard focus, or a first touch will start its load into the same store, so it's remembered content like any other. Opening the page while that load is running, or within 30 seconds of it finishing, will use it without refreshing again; anything older refreshes on arrival as usual. The window keeps a hover-then-click from loading the same page twice, while still refreshing a page preloaded long before it was opened.
+
 ## Considered Options
 
 - **Our own small store** beside the existing paged-list reducer. Its refresh could fetch only the first page and merge newer Posts on top, which costs one request per return and never moves the pages below. Rejected for adopting a maintained library instead.

@@ -16,9 +16,12 @@ export type PageReveal = {
  * Reveals a page's main load and its part together (`pageRevealStatus`), timed like any loading view
  * (`useLoadingDisplay`): nothing at first, then the skeleton when slow. Once revealed, the main content stays while
  * only the part loads again; a new main load (Try again on its error, or moving to another one) starts over.
+ *
+ * With `revealMainAtOnce`, main content there from the first frame is revealed then, without waiting for the part,
+ * which shows its own loading under it.
  */
-export function usePageReveal(main: LoadStatus, part: LoadStatus): PageReveal {
-  const [revealed, setRevealed] = useState(false);
+export function usePageReveal(main: LoadStatus, part: LoadStatus, { revealMainAtOnce = false } = {}): PageReveal {
+  const [revealed, setRevealed] = useState(() => revealMainAtOnce && main === "loaded");
   if (revealed && main === "loading") setRevealed(false);
   const status = pageRevealStatus({ main, part, revealed });
   if (!revealed && status === "ready") setRevealed(true);
