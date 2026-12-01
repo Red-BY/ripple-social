@@ -51,6 +51,15 @@ export async function fetchOutgoingRequests(): Promise<PendingRequest[]> {
   return requests;
 }
 
+/** The signed-in User's pending Follow Requests, both ways, each newest first. */
+export type FollowRequests = { incoming: PendingRequest[]; outgoing: PendingRequest[] };
+
+/** The signed-in User's pending Follow Requests, incoming and outgoing, fetched in parallel. */
+export async function fetchFollowRequests(): Promise<FollowRequests> {
+  const [incoming, outgoing] = await Promise.all([fetchIncomingRequests(), fetchOutgoingRequests()]);
+  return { incoming, outgoing };
+}
+
 /** How many requests are waiting on the signed-in User; the navigation badge shows it. */
 export async function fetchIncomingRequestCount(): Promise<number> {
   const { count } = await api<{ count: number }>("/follow-requests/incoming/count");

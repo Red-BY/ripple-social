@@ -139,7 +139,7 @@ function ProfileDetails({ profile, isOwn }: { profile: Profile; isOwn: boolean }
             </Button>
           )}
           {profile.relationship && (
-            <FollowButton username={profile.username} relationship={profile.relationship} />
+            <FollowButton user={profile} relationship={profile.relationship} />
           )}
         </div>
         {profile.bio && <p className="whitespace-pre-line break-words">{profile.bio}</p>}

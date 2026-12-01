@@ -1,5 +1,6 @@
 import { UsersRound } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Page } from "@/components/Page";
@@ -7,24 +8,33 @@ import { EmptyState, ErrorState, UserListSkeleton } from "@/components/states";
 import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { fetchFollowers, removeFollower } from "@/lib/follows";
+import { removeFollower } from "@/lib/follows";
 import { profilePath } from "@/lib/profiles";
+import { followerRemoved, followersQuery } from "@/lib/remembered";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
-import { usePagedList } from "@/lib/use-paged-list";
 
-/** A User's followers, most recent first; on their own list, the signed-in User can remove a follower. */
+/**
+ * A User's followers, most recent first, remembered for the session: coming back shows them at once and refreshes them
+ * quietly. On their own list, the signed-in User can remove a follower.
+ */
 export function FollowersPage() {
   const { username = "" } = useParams();
+  // Each User's followers start afresh, so moving straight to a remembered list shows it at once, and one User's
+  // followers never show under another's.
+  return <FollowersView key={username} username={username} />;
+}
+
+function FollowersView({ username }: { username: string }) {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const isOwn = username.toLowerCase() === user?.username.toLowerCase();
-  const fetchPage = useCallback(
-    (cursor?: string) => fetchFollowers(username, cursor).then(({ users, nextCursor }) => ({ items: users, nextCursor })),
-    [username],
-  );
-  const { state, loadMore, retry, removeItem } = usePagedList(fetchPage);
-  const notFound = state.status === "error" && state.error instanceof ApiError && state.error.status === 404;
+  const query = useInfiniteQuery(followersQuery(username));
+  const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage, refetch } = query;
+  const notFound = query.error instanceof ApiError && query.error.status === 404;
   // The followers reveal once, under the title and link already on screen; the skeleton shows only when they're slow.
-  const display = useLoadingDisplay(state.status === "loading");
+  // Remembered followers are content from the first frame.
+  const display = useLoadingDisplay(query.status === "pending");
+  const followers = data?.pages.flatMap((page) => page.users) ?? [];
 
   return (
     <Page
@@ -36,38 +46,47 @@ export function FollowersPage() {
       }
     >
       {/* While loading, only the render React discards when the load starts is "content"; it shows the skeleton too. */}
-      {(display !== "content" || state.status === "loading") && <UserListSkeleton visible={display !== "nothing"} />}
-      {display === "content" && state.status === "error" && (
+      {(display !== "content" || query.status === "pending") && <UserListSkeleton visible={display !== "nothing"} />}
+      {display === "content" && data === undefined && query.status === "error" && (
         <ErrorState
           message={notFound ? `There's no User called @${username}.` : "Couldn't load these followers."}
-          onRetry={notFound ? undefined : retry}
+          onRetry={notFound ? undefined : () => void refetch()}
         />
       )}
-      {display === "content" && state.status === "loaded" && (
+      {display === "content" && data !== undefined && (
         <>
-          {state.items.length === 0 ? (
+          {followers.length === 0 ? (
             <EmptyState icon={UsersRound} title={isOwn ? "No one follows you yet" : `No one follows @${username} yet`}>
               {isOwn ? "Post something worth following, and people will find you." : null}
             </EmptyState>
           ) : (
             <ul>
-              {state.items.map((follower) => (
+              {followers.map((follower) => (
                 <UserRow key={follower.username} user={follower}>
                   {isOwn && (
-                    <RemoveFollowerButton username={follower.username} onRemoved={() => removeItem(follower)} />
+                    <RemoveFollowerButton
+                      username={follower.username}
+                      onRemoved={() => followerRemoved(queryClient, { me: username, follower })}
+                    />
                   )}
                 </UserRow>
               ))}
             </ul>
           )}
-          {state.moreFailed && (
+          {isFetchNextPageError && !isFetching && (
             <p role="alert" className="text-sm text-destructive">
               Couldn't load more followers. Please try again.
             </p>
           )}
-          {state.nextCursor && (
-            <Button variant="outline" className="self-center" disabled={state.loadingMore} onClick={() => void loadMore()}>
-              {state.loadingMore ? "Loading…" : "Load more"}
+          {hasNextPage && (
+            // Not while the followers refresh: loading the next page would cancel the refresh, which may change it.
+            <Button
+              variant="outline"
+              className="self-center"
+              disabled={isFetching}
+              onClick={() => void fetchNextPage({ cancelRefetch: false })}
+            >
+              {isFetchingNextPage ? "Loading…" : "Load more"}
             </Button>
           )}
         </>

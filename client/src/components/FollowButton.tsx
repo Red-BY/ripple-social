@@ -6,28 +6,29 @@ import { ApiError } from "@/lib/api";
 import { cancelFollowRequest, sendFollowRequest, unfollow, type Relationship } from "@/lib/follows";
 import { fetchProfile } from "@/lib/profiles";
 import { relationshipChanged } from "@/lib/remembered";
+import type { UserLabel } from "@/lib/users";
 
 type FollowButtonProps = {
-  username: string;
+  /** The other User. */
+  user: UserLabel;
+  /** How the signed-in User stands towards them; once the server makes a change, every remembered copy shows it. */
   relationship: Relationship;
-  /** Called with the new relationship once the server has made the change, which every remembered Profile shows too. */
-  onChange?: (relationship: Relationship) => void;
 };
 
 /**
  * Follow / Requested / Following for another User. Follow sends a Follow Request; Requested
  * cancels it; Following unfollows, after a confirmation since following again needs a new request.
  */
-export function FollowButton({ username, relationship, onChange }: FollowButtonProps) {
+export function FollowButton({ user, relationship }: FollowButtonProps) {
+  const { username } = user;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { user } = useAuth();
+  const { user: me } = useAuth();
   const queryClient = useQueryClient();
 
   function changedTo(after: Relationship) {
     // FollowButton is only shown to a signed-in User.
-    if (user) relationshipChanged(queryClient, { me: user.username, username, before: relationship, after });
-    onChange?.(after);
+    if (me) relationshipChanged(queryClient, { me, user, before: relationship, after });
   }
 
   async function handleClick() {

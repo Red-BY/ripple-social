@@ -1,22 +1,25 @@
 import { cn } from "cn";
 import { Search, UsersRound } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { FollowButton } from "@/components/FollowButton";
 import { Page } from "@/components/Page";
 import { EmptyState, ErrorState, UserListSkeleton } from "@/components/states";
 import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { Relationship } from "@/lib/follows";
-import { cursorToLoadMore } from "@/lib/paged-list";
+import { usersQuery } from "@/lib/remembered";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
-import { fetchUsers } from "@/lib/users";
-import { usePagedList } from "@/lib/use-paged-list";
+import type { UserSummary } from "@/lib/users";
 
 /** Wait this long after the last keystroke before searching, so typing a Username sends one request. */
 const SEARCH_DELAY_MS = 250;
 
-/** The Users index: every other registered User, searchable by Username, each with a Follow button. */
+/**
+ * The Users index: every other registered User, searchable by Username, each with a Follow button. Each search's
+ * results are remembered on their own, so coming back (with an empty search, as the search isn't kept in the address)
+ * or searching again shows them at once and refreshes them quietly.
+ */
 export function UsersPage() {
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
@@ -26,27 +29,15 @@ export function UsersPage() {
     return () => clearTimeout(timer);
   }, [input]);
 
-  const fetchPage = useCallback(
-    (cursor?: string) => fetchUsers(search, cursor).then(({ users, nextCursor }) => ({ items: users, nextCursor })),
-    [search],
-  );
-  // A new search keeps the previous results on screen, dimmed, until its own arrive: only the first load (and Try
-  // again on an error) shows the skeleton, and only when it's slow.
-  const { state, loadMore, retry, changeItems } = usePagedList(fetchPage, { keepWhileRefreshing: true });
-  const display = useLoadingDisplay(state.status === "loading");
+  // A search that isn't remembered (or Try again on one that failed) keeps the last results that loaded on screen,
+  // dimmed, until its own arrive: only the page's first load shows the skeleton, and only when it's slow.
+  const query = useInfiniteQuery({ ...usersQuery(search), placeholderData: keepPreviousData });
+  const { data, isPlaceholderData, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage, refetch } = query;
+  const display = useLoadingDisplay(query.status === "pending");
 
-  // The search the results on screen are for, which a dimmed empty result names until the new search's arrive. Not
-  // in the render `search` changes in: the list only shows it refreshing from the next one.
+  // The search the results on screen are for, which a dimmed empty result names until the new search's arrive.
   const [resultsFor, setResultsFor] = useState(search);
-  const [renderedSearch, setRenderedSearch] = useState(search);
-  const searchChanged = renderedSearch !== search;
-  if (searchChanged) setRenderedSearch(search);
-  const settled = state.status !== "loading" && !(state.status === "loaded" && state.refreshing);
-  if (!searchChanged && settled && resultsFor !== search) setResultsFor(search);
-
-  function setRelationship(username: string, relationship: Relationship) {
-    changeItems((users) => users.map((user) => (user.username === username ? { ...user, relationship } : user)));
-  }
+  if (data !== undefined && !isPlaceholderData && resultsFor !== search) setResultsFor(search);
 
   return (
     <Page title="Users">
@@ -62,46 +53,57 @@ export function UsersPage() {
         />
       </div>
       {/* While loading, only the render React discards when the load starts is "content"; it shows the skeleton too. */}
-      {(display !== "content" || state.status === "loading") && <UserListSkeleton visible={display !== "nothing"} />}
-      {display === "content" && state.status === "error" && <ErrorState message="Couldn't load Users." onRetry={retry} />}
-      {display === "content" && state.status === "loaded" && (
+      {(display !== "content" || query.status === "pending") && <UserListSkeleton visible={display !== "nothing"} />}
+      {display === "content" && data === undefined && query.status === "error" && (
+        <ErrorState message="Couldn't load Users." onRetry={() => void refetch()} />
+      )}
+      {display === "content" && data !== undefined && (
         <div
-          aria-busy={state.refreshing}
-          // Dimmed only when the new search is slow, so a quick one doesn't flicker; brightened again at once.
-          className={cn("flex flex-col gap-6 transition-opacity", state.refreshing && "opacity-50 delay-200")}
+          aria-busy={isPlaceholderData}
+          // Dimmed only when the new search is slow, so a quick one doesn't flicker; brightened again at once. A quiet
+          // refresh of remembered results isn't dimmed.
+          className={cn("flex flex-col gap-6 transition-opacity", isPlaceholderData && "opacity-50 delay-200")}
         >
-          {state.items.length === 0 ? (
-            <EmptyState
-              icon={resultsFor ? Search : UsersRound}
-              title={resultsFor ? `No Users start with "${resultsFor}"` : "No other Users yet"}
-            >
-              {resultsFor ? "Check the spelling, or try fewer letters." : "When others join Ripple, they'll be listed here."}
-            </EmptyState>
-          ) : (
-            <ul>
-              {state.items.map((user) => (
-                <UserRow key={user.username} user={user}>
-                  <FollowButton
-                    username={user.username}
-                    relationship={user.relationship}
-                    onChange={(relationship) => setRelationship(user.username, relationship)}
-                  />
-                </UserRow>
-              ))}
-            </ul>
-          )}
-          {state.moreFailed && (
+          <UserResults users={data.pages.flatMap((page) => page.users)} resultsFor={resultsFor} />
+          {isFetchNextPageError && !isFetching && (
             <p role="alert" className="text-sm text-destructive">
               Couldn't load more Users. Please try again.
             </p>
           )}
-          {state.nextCursor && (
-            <Button variant="outline" className="self-center" disabled={cursorToLoadMore(state) === null} onClick={() => void loadMore()}>
-              {state.loadingMore ? "Loading…" : "Load more"}
+          {hasNextPage && (
+            // Not while the results refresh (loading the next page would cancel the refresh, which may change it), nor
+            // while they're the previous search's.
+            <Button
+              variant="outline"
+              className="self-center"
+              disabled={isFetching || isPlaceholderData}
+              onClick={() => void fetchNextPage({ cancelRefetch: false })}
+            >
+              {isFetchingNextPage ? "Loading…" : "Load more"}
             </Button>
           )}
         </div>
       )}
     </Page>
+  );
+}
+
+/** The Users found, each with a Follow button, or what an empty result is for. */
+function UserResults({ users, resultsFor }: { users: UserSummary[]; resultsFor: string }) {
+  if (users.length === 0) {
+    return (
+      <EmptyState icon={resultsFor ? Search : UsersRound} title={resultsFor ? `No Users start with "${resultsFor}"` : "No other Users yet"}>
+        {resultsFor ? "Check the spelling, or try fewer letters." : "When others join Ripple, they'll be listed here."}
+      </EmptyState>
+    );
+  }
+  return (
+    <ul>
+      {users.map((user) => (
+        <UserRow key={user.username} user={user}>
+          <FollowButton user={user} relationship={user.relationship} />
+        </UserRow>
+      ))}
+    </ul>
   );
 }

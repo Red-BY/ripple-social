@@ -7,12 +7,15 @@ import { type InfiniteData, infiniteQueryOptions, type QueryClient, type QueryKe
 import { type Comment, fetchComments } from "./comments";
 import type { LikeState } from "./likes";
 import { CARD_COMMENT_COUNT, type Feed, fetchFeed, fetchPost, fetchPostsBy, type PagedPosts, type Post } from "./posts";
-import type { Relationship } from "./follows";
+import { fetchFollowers, fetchFollowRequests, fetchIncomingRequestCount, type FollowRequests, type PendingRequest, type Relationship } from "./follows";
 import { fetchProfile, type Profile } from "./profiles";
-import type { UserLabel } from "./users";
+import { fetchUsers, type UserLabel, type UserSummary } from "./users";
 
 /** A list of Posts' loaded pages, as remembered. */
 type PostPages = InfiniteData<PagedPosts, string | undefined>;
+
+/** A list of Users' loaded pages (the Users index, a User's followers), as remembered. */
+type UserPages<U extends UserLabel> = InfiniteData<{ users: U[]; nextCursor: string | null }, string | undefined>;
 
 /** The first part of each remembered query's key, which says what it remembers. */
 const FEED = "feed";
@@ -20,6 +23,14 @@ const PROFILE = "profile";
 const PROFILE_POSTS = "profilePosts";
 const POST = "post";
 const COMMENTS = "comments";
+const USERS = "users";
+const FOLLOWERS = "followers";
+
+/** Where the signed-in User's pending Follow Requests, both ways, are remembered. */
+export const followRequestsQueryKey = ["followRequests"] as const;
+
+/** Where the number of Follow Requests waiting on the signed-in User, which the navigation badge shows, is remembered. */
+export const requestCountQueryKey = ["followRequestCount"] as const;
 
 /** Where a Feed's Posts are remembered. */
 export function feedQueryKey(feed: Feed) {
@@ -46,8 +57,18 @@ export function commentsQueryKey(postId: string) {
   return [COMMENTS, postId] as const;
 }
 
-/** A list of Posts, page by page. */
-function pagedPostsQuery(queryKey: readonly string[], fetchPage: (cursor?: string) => Promise<PagedPosts>) {
+/** Where the Users index's results for `search` ("" for every User) are remembered. */
+export function usersQueryKey(search: string) {
+  return [USERS, search] as const;
+}
+
+/** Where a User's followers are remembered. */
+export function followersQueryKey(username: string) {
+  return [FOLLOWERS, username] as const;
+}
+
+/** A server list (Posts, Users), page by page; a page's nextCursor fetches the page after it, and is null on the last. */
+function pagedQuery<P extends { nextCursor: string | null }>(queryKey: readonly string[], fetchPage: (cursor?: string) => Promise<P>) {
   return infiniteQueryOptions({
     queryKey,
     queryFn: ({ pageParam }) => fetchPage(pageParam),
@@ -58,7 +79,27 @@ function pagedPostsQuery(queryKey: readonly string[], fetchPage: (cursor?: strin
 
 /** A Feed's Posts, page by page. */
 export function feedQuery(feed: Feed) {
-  return pagedPostsQuery(feedQueryKey(feed), (cursor) => fetchFeed(feed, cursor));
+  return pagedQuery(feedQueryKey(feed), (cursor) => fetchFeed(feed, cursor));
+}
+
+/** The Users index's results for `search` ("" for every User), page by page; each search is remembered on its own. */
+export function usersQuery(search: string) {
+  return pagedQuery(usersQueryKey(search), (cursor) => fetchUsers(search, cursor));
+}
+
+/** A User's followers, most recent Follow first, page by page. */
+export function followersQuery(username: string) {
+  return pagedQuery(followersQueryKey(username), (cursor) => fetchFollowers(username, cursor));
+}
+
+/** The signed-in User's pending Follow Requests, incoming and outgoing. */
+export function followRequestsQuery() {
+  return queryOptions({ queryKey: followRequestsQueryKey, queryFn: fetchFollowRequests });
+}
+
+/** How many Follow Requests are waiting on the signed-in User. */
+export function requestCountQuery() {
+  return queryOptions({ queryKey: requestCountQueryKey, queryFn: fetchIncomingRequestCount });
 }
 
 /** A User's Profile. */
@@ -68,7 +109,7 @@ export function profileQuery(username: string) {
 
 /** A User's Posts, newest first, page by page. */
 export function profilePostsQuery(username: string) {
-  return pagedPostsQuery(profilePostsQueryKey(username), (cursor) => fetchPostsBy(username, cursor));
+  return pagedQuery(profilePostsQueryKey(username), (cursor) => fetchPostsBy(username, cursor));
 }
 
 /** A Post, for its own page. */
@@ -88,7 +129,7 @@ export function commentsQuery(postId: string) {
  */
 function changeRemembered<T>(client: QueryClient, queryKey: QueryKey, change: (data: T) => T) {
   for (const query of client.getQueryCache().findAll({ queryKey })) {
-    client.setQueryData<T>(query.queryKey, (data) => data && change(data));
+    client.setQueryData<T>(query.queryKey, (data) => (data === undefined ? data : change(data)));
     if (query.state.fetchStatus !== "fetching") continue;
     // Cancelling is synchronous: it puts back the data as changed above, or a first load's pending state.
     void client.cancelQueries({ queryKey: query.queryKey, exact: true });
@@ -196,27 +237,69 @@ export function commentLikeChanged(client: QueryClient, comment: Pick<Comment, "
   }));
 }
 
-/** A change in how the signed-in User (`me`) stands towards another User (`username`). */
-export type RelationshipChange = { me: string; username: string; before: Relationship; after: Relationship };
+/** Change a list of Users page by page, keeping each page's cursor. */
+function eachUsersPage<U extends UserLabel>(change: (users: U[]) => U[]) {
+  return (data: UserPages<U>): UserPages<U> => ({
+    ...data,
+    pages: data.pages.map((page) => ({ ...page, users: change(page.users) })),
+  });
+}
+
+/** Just how `user` is labelled, without whatever else it carries (a relationship, a bio). */
+function labelOf({ username, displayName, avatarUrl }: UserLabel): UserLabel {
+  return { username, displayName, avatarUrl };
+}
+
+/** Put `user` at the top of a list of Users' first page, unless they're already listed. */
+function withUserOnTop<U extends UserLabel>(user: U) {
+  return (data: UserPages<U>): UserPages<U> => {
+    if (data.pages.some((page) => page.users.some((listed) => listed.username === user.username))) return data;
+    const [first, ...rest] = data.pages;
+    return first ? { ...data, pages: [{ ...first, users: [user, ...first.users] }, ...rest] } : data;
+  };
+}
+
+/** Take the User called `username` out of a list of Users, page by page. */
+function withoutUser(username: string) {
+  return eachUsersPage<UserLabel>((users) => users.filter((listed) => listed.username !== username));
+}
+
+/** Change one side of the remembered Follow Requests. */
+function changeRequests(client: QueryClient, side: keyof FollowRequests, change: (requests: PendingRequest[]) => PendingRequest[]) {
+  changeRemembered<FollowRequests>(client, followRequestsQueryKey, (requests) => ({ ...requests, [side]: change(requests[side]) }));
+}
+
+/** Take the request to or from the User called `username` out of a side of the Follow Requests. */
+function withoutRequestFrom(username: string) {
+  return (requests: PendingRequest[]) => requests.filter((request) => request.user.username !== username);
+}
+
+/** A change in how the signed-in User (`me`) stands towards another User (`user`). */
+export type RelationshipChange = { me: UserLabel; user: UserLabel; before: Relationship; after: Relationship };
 
 /**
  * The signed-in User's relationship to another User changed (a Follow Request sent or cancelled, an unfollow, or one
  * found accepted): their remembered Profile shows it, both Profiles count a Follow begun or ended, and unfollowing
  * takes the User's Posts out of the remembered Following Feed (ADR-0001).
  */
-export function relationshipChanged(client: QueryClient, { me, username, before, after }: RelationshipChange): void {
+export function relationshipChanged(client: QueryClient, { me, user, before, after }: RelationshipChange): void {
+  const { username } = user;
   const follows = (relationship: Relationship) => (relationship === "following" ? 1 : 0);
   const followDelta = follows(after) - follows(before);
-  changeRemembered<Profile>(client, profileQueryKey(username), (profile) => ({
-    ...profile,
-    relationship: after,
-    followerCount: Math.max(0, profile.followerCount + followDelta),
-  }));
-  if (followDelta !== 0) {
-    changeRemembered<Profile>(client, profileQueryKey(me), (profile) => ({
-      ...profile,
-      followingCount: Math.max(0, profile.followingCount + followDelta),
-    }));
+  changeRemembered<Profile>(client, profileQueryKey(username), (profile) => ({ ...profile, relationship: after }));
+  if (followDelta !== 0) followChanged(client, { follower: me, followee: username, begun: followDelta > 0 });
+  changeRemembered(
+    client,
+    [USERS],
+    eachUsersPage<UserSummary>((users) => users.map((listed) => (listed.username === username ? { ...listed, relationship: after } : listed))),
+  );
+  if (after === "requested" && before !== "requested") {
+    const request: PendingRequest = { user: labelOf(user), createdAt: new Date().toISOString() };
+    changeRequests(client, "outgoing", (requests) =>
+      requests.some((listed) => listed.user.username === username) ? requests : [request, ...requests],
+    );
+  } else if (before === "requested" && after !== "requested") {
+    changeRequests(client, "outgoing", withoutRequestFrom(username));
   }
   if (followDelta < 0) {
     changeRemembered(client, feedQueryKey("following"), eachPage((posts) => posts.filter((post) => post.author.username !== username)));
@@ -224,8 +307,58 @@ export function relationshipChanged(client: QueryClient, { me, username, before,
 }
 
 /**
+ * A Follow of `followee` by `follower` began or ended: it counts on both remembered Profiles, and `follower` heads or
+ * leaves the followee's remembered followers.
+ */
+function followChanged(client: QueryClient, { follower, followee, begun }: { follower: UserLabel; followee: string; begun: boolean }) {
+  const delta = begun ? 1 : -1;
+  changeRemembered<Profile>(client, profileQueryKey(followee), (profile) => ({
+    ...profile,
+    followerCount: Math.max(0, profile.followerCount + delta),
+  }));
+  changeRemembered<Profile>(client, profileQueryKey(follower.username), (profile) => ({
+    ...profile,
+    followingCount: Math.max(0, profile.followingCount + delta),
+  }));
+  changeRemembered(client, followersQueryKey(followee), begun ? withUserOnTop(labelOf(follower)) : withoutUser(follower.username));
+}
+
+/** A Follow Request to the signed-in User was answered (or found gone): it leaves the incoming Requests and the badge. */
+function incomingRequestAnswered(client: QueryClient, requester: string) {
+  changeRequests(client, "incoming", withoutRequestFrom(requester));
+  changeRemembered<number>(client, requestCountQueryKey, (count) => Math.max(0, count - 1));
+}
+
+/**
+ * The signed-in User (`me`) accepted `requester`'s Follow Request: it's no longer waiting, and the new Follow heads
+ * their remembered followers and counts on both Profiles.
+ */
+export function followRequestAccepted(client: QueryClient, { me, requester }: { me: string; requester: UserLabel }): void {
+  incomingRequestAnswered(client, requester.username);
+  followChanged(client, { follower: requester, followee: me, begun: true });
+}
+
+/** The signed-in User declined the Follow Request from `requester`: it's no longer waiting. */
+export function followRequestDeclined(client: QueryClient, requester: string): void {
+  incomingRequestAnswered(client, requester);
+}
+
+/**
+ * The Follow Request from `requester` turned out to be gone already (they cancelled it, or it was answered in another
+ * tab): it's no longer waiting. Whether a Follow began is unknown until the remembered copies next refresh.
+ */
+export function followRequestGone(client: QueryClient, requester: string): void {
+  incomingRequestAnswered(client, requester);
+}
+
+/** The signed-in User (`me`) removed `follower` from their followers: the Follow leaves their list and both Profiles. */
+export function followerRemoved(client: QueryClient, { me, follower }: { me: string; follower: UserLabel }): void {
+  followChanged(client, { follower, followee: me, begun: false });
+}
+
+/**
  * The signed-in User edited their Profile, which is now `profile`: it's remembered as edited, and their Posts and
- * Comments show the new name and avatar wherever they're remembered.
+ * Comments, and they in other Users' followers, show the new name and avatar wherever they're remembered.
  */
 export function profileEdited(client: QueryClient, profile: Profile): void {
   changeRemembered<Profile>(client, profileQueryKey(profile.username), () => profile);
@@ -234,4 +367,9 @@ export function profileEdited(client: QueryClient, profile: Profile): void {
     authored.author.username === profile.username ? { ...authored, author: label } : authored;
   changeEveryPost(client, (post) => ({ ...relabel(post), latestComments: post.latestComments.map(relabel) }));
   changeRemembered<Comment[]>(client, [COMMENTS], (comments) => comments.map(relabel));
+  changeRemembered(
+    client,
+    [FOLLOWERS],
+    eachUsersPage<UserLabel>((users) => users.map((listed) => (listed.username === profile.username ? label : listed))),
+  );
 }

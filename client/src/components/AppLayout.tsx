@@ -5,7 +5,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { activeNavItem } from "@/components/active-nav-item";
 import { formatBadgeCount } from "@/components/badge-count";
-import { RequestCountProvider, useRequestCount } from "@/components/request-count";
+import { useRequestCount } from "@/components/request-count";
 import { Button } from "@/components/ui/button";
 import { profilePath } from "@/lib/profiles";
 import { ThemeToggle } from "@/theme/ThemeToggle";
@@ -13,19 +13,16 @@ import { ThemeToggle } from "@/theme/ThemeToggle";
 /** The navigation bar above every signed-in page. */
 export function AppLayout() {
   return (
-    <RequestCountProvider>
-      <div className="min-h-svh">
-        <Navigation />
-        <Outlet />
-      </div>
-    </RequestCountProvider>
+    <div className="min-h-svh">
+      <Navigation />
+      <Outlet />
+    </div>
   );
 }
 
 function Navigation() {
   const { user, signOut } = useAuth();
-  const { count } = useRequestCount();
-  const badge = formatBadgeCount(count);
+  const badge = formatBadgeCount(useRequestCount());
   const active = activeNavItem(useLocation().pathname, user!.username);
 
   return (

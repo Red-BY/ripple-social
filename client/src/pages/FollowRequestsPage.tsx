@@ -1,69 +1,42 @@
 import { Inbox, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
+import { useAuth } from "@/auth/AuthProvider";
 import { Page } from "@/components/Page";
 import { EmptyState, ErrorState, UserListSkeleton } from "@/components/states";
 import { UserRow } from "@/components/UserRow";
-import { useRequestCount } from "@/components/request-count";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import {
-  acceptFollowRequest,
-  cancelFollowRequest,
-  declineFollowRequest,
-  fetchIncomingRequests,
-  fetchOutgoingRequests,
-  type PendingRequest,
-} from "@/lib/follows";
+import { acceptFollowRequest, cancelFollowRequest, declineFollowRequest } from "@/lib/follows";
+import { followRequestAccepted, followRequestDeclined, followRequestGone, followRequestsQuery, relationshipChanged } from "@/lib/remembered";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
-import { useRetry } from "@/lib/use-retry";
 
 /** How many User-shaped rows stand in for each section's Follow Requests while they load. */
 const REQUESTS_SKELETON_COUNT = 3;
 
-type State =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "loaded"; incoming: PendingRequest[]; outgoing: PendingRequest[] };
-
-/** Follow Requests: incoming ones to accept or decline, and outgoing ones to cancel. */
+/**
+ * Follow Requests: incoming ones to accept or decline, and outgoing ones to cancel. Remembered for the session: coming
+ * back shows them at once and refreshes them quietly.
+ */
 export function FollowRequestsPage() {
-  const { refreshRequestCount } = useRequestCount();
-  const [state, setState] = useState<State>({ status: "loading" });
-  const { attempt, retry } = useRetry(() => setState({ status: "loading" }));
-
-  useEffect(() => {
-    let current = true;
-    Promise.all([fetchIncomingRequests(), fetchOutgoingRequests()])
-      .then(([incoming, outgoing]) => current && setState({ status: "loaded", incoming, outgoing }))
-      .catch((error: unknown) => {
-        console.error(error);
-        if (current) setState({ status: "error" });
-      });
-    return () => {
-      current = false;
-    };
-  }, [attempt]);
-
-  function remove(list: "incoming" | "outgoing", username: string) {
-    setState((previous) =>
-      previous.status === "loaded"
-        ? { ...previous, [list]: previous[list].filter((request) => request.user.username !== username) }
-        : previous,
-    );
-    if (list === "incoming") refreshRequestCount();
-  }
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const query = useQuery(followRequestsQuery());
 
   // Both sections reveal together, under the title and headings already on screen; the skeleton shows only when slow.
-  const display = useLoadingDisplay(state.status === "loading");
+  // Remembered Requests are content from the first frame.
+  const display = useLoadingDisplay(query.status === "pending");
   // While loading, only the render React discards when the load starts is "content"; it shows the skeleton too.
-  const loaded = display === "content" && state.status === "loaded" ? state : null;
+  const loaded = display === "content" ? (query.data ?? null) : null;
   const skeleton = <UserListSkeleton count={REQUESTS_SKELETON_COUNT} visible={display !== "nothing"} />;
+  // The Requests page is only shown to a signed-in User.
+  const me = user!;
 
   return (
     <Page title="Follow Requests" className="gap-8">
-      {display === "content" && state.status === "error" ? (
-        <ErrorState message="Couldn't load your Follow Requests." onRetry={retry} />
+      {display === "content" && query.data === undefined && query.status === "error" ? (
+        <ErrorState message="Couldn't load your Follow Requests." onRetry={() => void query.refetch()} />
       ) : (
         <>
           <section className="flex flex-col gap-2">
@@ -81,13 +54,17 @@ export function FollowRequestsPage() {
                     <RequestAction
                       label="Accept"
                       run={() => acceptFollowRequest(request.user.username)}
-                      onDone={() => remove("incoming", request.user.username)}
+                      onDone={(gone) =>
+                        gone
+                          ? followRequestGone(queryClient, request.user.username)
+                          : followRequestAccepted(queryClient, { me: me.username, requester: request.user })
+                      }
                     />
                     <RequestAction
                       label="Decline"
                       variant="outline"
                       run={() => declineFollowRequest(request.user.username)}
-                      onDone={() => remove("incoming", request.user.username)}
+                      onDone={(gone) => (gone ? followRequestGone : followRequestDeclined)(queryClient, request.user.username)}
                     />
                   </UserRow>
                 ))}
@@ -116,7 +93,9 @@ export function FollowRequestsPage() {
                       label="Cancel"
                       variant="outline"
                       run={() => cancelFollowRequest(request.user.username)}
-                      onDone={() => remove("outgoing", request.user.username)}
+                      onDone={() =>
+                        relationshipChanged(queryClient, { me, user: request.user, before: "requested", after: "none" })
+                      }
                     />
                   </UserRow>
                 ))}
@@ -133,8 +112,8 @@ type RequestActionProps = {
   label: string;
   variant?: "default" | "outline";
   run: () => Promise<void>;
-  /** Called once `run` succeeds, or when the request turns out to be gone already. */
-  onDone: () => void;
+  /** Called once `run` succeeds, or with `gone` when the request turns out to be gone already. */
+  onDone: (gone: boolean) => void;
 };
 
 function RequestAction({ label, variant = "default", run, onDone }: RequestActionProps) {
@@ -144,11 +123,11 @@ function RequestAction({ label, variant = "default", run, onDone }: RequestActio
     setBusy(true);
     try {
       await run();
-      onDone();
+      onDone(false);
     } catch (error) {
       // 404: the other User cancelled, or this was handled in another tab. Either way it's no longer pending.
       if (error instanceof ApiError && error.status === 404) {
-        onDone();
+        onDone(true);
         return;
       }
       console.error(error);

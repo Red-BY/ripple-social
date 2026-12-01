@@ -9,6 +9,11 @@ import {
   commentsQueryKey,
   feedQuery,
   feedQueryKey,
+  followersQueryKey,
+  followerRemoved,
+  followRequestAccepted,
+  followRequestDeclined,
+  followRequestsQueryKey,
   postDeleted,
   postLikeChanged,
   postQueryKey,
@@ -17,7 +22,11 @@ import {
   profilePostsQueryKey,
   profileQueryKey,
   relationshipChanged,
+  requestCountQueryKey,
+  usersQueryKey,
 } from "./remembered";
+import type { FollowRequests, PagedFollowers, PendingRequest, Relationship } from "./follows";
+import type { PagedUsers, UserLabel, UserSummary } from "./users";
 import type { Profile } from "./profiles";
 import { createQueryClient } from "./query-client";
 
@@ -300,11 +309,49 @@ function profile(username: string, overrides: Partial<Profile> = {}): Profile {
   };
 }
 
+function label(username: string): UserLabel {
+  return { username, displayName: username.toUpperCase(), avatarUrl: null };
+}
+
+function usersPages<U extends UserLabel>(pages: U[][]): InfiniteData<{ users: U[]; nextCursor: string | null }, string | undefined> {
+  return {
+    pages: pages.map((users, index) => ({ users, nextCursor: index < pages.length - 1 ? `c${index + 1}` : null })),
+    pageParams: pages.map((_, index) => (index === 0 ? undefined : `c${index}`)),
+  };
+}
+
+function pending(username: string): PendingRequest {
+  return { user: label(username), createdAt: "2026-12-01T12:00:00.000Z" };
+}
+
+function rememberedUsers(client: QueryClient, search: string) {
+  return client
+    .getQueryData<InfiniteData<PagedUsers>>(usersQueryKey(search))
+    ?.pages.map((page) => page.users.map(({ username, relationship }) => `${username}:${relationship}`));
+}
+
+function rememberedFollowers(client: QueryClient, username: string) {
+  return client
+    .getQueryData<InfiniteData<PagedFollowers>>(followersQueryKey(username))
+    ?.pages.map((page) => page.users.map((listed) => listed.username));
+}
+
 describe("relationshipChanged", () => {
+  it("shows the new relationship wherever the User is listed in a remembered Users search", () => {
+    const summary = (username: string, relationship: Relationship): UserSummary => ({ ...label(username), relationship });
+    client.setQueryData(usersQueryKey(""), usersPages([[summary("al", "none")], [summary("bo", "none")]]));
+    client.setQueryData(usersQueryKey("b"), usersPages([[summary("bo", "none")]]));
+    client.setQueryData(usersQueryKey("c"), usersPages([[summary("cy", "none")]]));
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "none", after: "requested" });
+    expect(rememberedUsers(client, "")).toEqual([["al:none"], ["bo:requested"]]);
+    expect(rememberedUsers(client, "b")).toEqual([["bo:requested"]]);
+    expect(rememberedUsers(client, "c")).toEqual([["cy:none"]]);
+  });
+
   it("unfollowing drops a follower from their Profile and a Follow from the signed-in User's", () => {
     client.setQueryData(profileQueryKey("bo"), profile("bo", { relationship: "following", followerCount: 3 }));
     client.setQueryData(profileQueryKey("ada"), profile("ada", { relationship: null, followingCount: 5 }));
-    relationshipChanged(client, { me: "ada", username: "bo", before: "following", after: "none" });
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "following", after: "none" });
     expect(client.getQueryData(profileQueryKey("bo"))).toMatchObject({ relationship: "none", followerCount: 2 });
     expect(client.getQueryData(profileQueryKey("ada"))).toMatchObject({ followingCount: 4 });
   });
@@ -312,9 +359,9 @@ describe("relationshipChanged", () => {
   it("sending or cancelling a Follow Request changes only the relationship shown", () => {
     client.setQueryData(profileQueryKey("bo"), profile("bo", { followerCount: 3 }));
     client.setQueryData(profileQueryKey("ada"), profile("ada", { relationship: null, followingCount: 5 }));
-    relationshipChanged(client, { me: "ada", username: "bo", before: "none", after: "requested" });
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "none", after: "requested" });
     expect(client.getQueryData(profileQueryKey("bo"))).toMatchObject({ relationship: "requested", followerCount: 3 });
-    relationshipChanged(client, { me: "ada", username: "bo", before: "requested", after: "none" });
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "requested", after: "none" });
     expect(client.getQueryData(profileQueryKey("bo"))).toMatchObject({ relationship: "none", followerCount: 3 });
     expect(client.getQueryData(profileQueryKey("ada"))).toMatchObject({ followingCount: 5 });
   });
@@ -322,16 +369,86 @@ describe("relationshipChanged", () => {
   it("a Follow Request found accepted counts the new Follow on both Profiles", () => {
     client.setQueryData(profileQueryKey("bo"), profile("bo", { relationship: "requested", followerCount: 3 }));
     client.setQueryData(profileQueryKey("ada"), profile("ada", { relationship: null, followingCount: 5 }));
-    relationshipChanged(client, { me: "ada", username: "bo", before: "requested", after: "following" });
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "requested", after: "following" });
     expect(client.getQueryData(profileQueryKey("bo"))).toMatchObject({ relationship: "following", followerCount: 4 });
     expect(client.getQueryData(profileQueryKey("ada"))).toMatchObject({ followingCount: 6 });
+  });
+
+  it("unfollowing takes the signed-in User out of the User's remembered followers; a Follow found accepted heads them", () => {
+    client.setQueryData(followersQueryKey("bo"), usersPages([[label("cy"), label("ada")], [label("di")]]));
+    client.setQueryData(followersQueryKey("cy"), usersPages([[label("ada")]]));
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "following", after: "none" });
+    expect(rememberedFollowers(client, "bo")).toEqual([["cy"], ["di"]]);
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "requested", after: "following" });
+    expect(rememberedFollowers(client, "bo")).toEqual([["ada", "cy"], ["di"]]);
+    expect(rememberedFollowers(client, "cy")).toEqual([["ada"]]);
+  });
+
+  it("a Follow Request sent heads the remembered outgoing Requests; cancelled or found accepted, it leaves them", () => {
+      client.setQueryData<FollowRequests>(followRequestsQueryKey, { incoming: [pending("bo")], outgoing: [pending("cy")] });
+    const outgoing = () => client.getQueryData<FollowRequests>(followRequestsQueryKey)?.outgoing.map(({ user }) => user.username);
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "none", after: "requested" });
+    expect(outgoing()).toEqual(["bo", "cy"]);
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "requested", after: "none" });
+    expect(outgoing()).toEqual(["cy"]);
+    relationshipChanged(client, { me: label("ada"), user: label("cy"), before: "requested", after: "following" });
+    expect(outgoing()).toEqual([]);
+    expect(client.getQueryData<FollowRequests>(followRequestsQueryKey)?.incoming).toEqual([pending("bo")]);
   });
 
   it("unfollowing takes the User's Posts out of the remembered Following Feed", () => {
     const byBo = (id: string) => post(id, { author: { username: "bo", displayName: "Bo", avatarUrl: null } });
     remember(client, "following", [[byBo("b2"), post("a1")], [byBo("b1")]]);
-    relationshipChanged(client, { me: "ada", username: "bo", before: "following", after: "none" });
+    relationshipChanged(client, { me: label("ada"), user: label("bo"), before: "following", after: "none" });
     expect(remembered(client, "following")).toEqual([["a1"], []]);
+  });
+});
+
+describe("Follow Requests answered", () => {
+  const incoming = () => client.getQueryData<FollowRequests>(followRequestsQueryKey)?.incoming.map(({ user }) => user.username);
+
+  beforeEach(() => {
+    client.setQueryData<FollowRequests>(followRequestsQueryKey, { incoming: [pending("bo"), pending("cy")], outgoing: [pending("di")] });
+    client.setQueryData(requestCountQueryKey, 2);
+  });
+
+  it("accepting one takes it out of the incoming Requests and the badge, and counts the new follower everywhere", () => {
+    client.setQueryData(profileQueryKey("ada"), profile("ada", { relationship: null, followerCount: 4 }));
+    client.setQueryData(profileQueryKey("bo"), profile("bo", { followingCount: 1 }));
+    client.setQueryData(followersQueryKey("ada"), usersPages([[label("cy")]]));
+    followRequestAccepted(client, { me: "ada", requester: label("bo") });
+    expect(incoming()).toEqual(["cy"]);
+    expect(client.getQueryData(requestCountQueryKey)).toBe(1);
+    expect(client.getQueryData(profileQueryKey("ada"))).toMatchObject({ followerCount: 5 });
+    expect(client.getQueryData(profileQueryKey("bo"))).toMatchObject({ followingCount: 2 });
+    expect(rememberedFollowers(client, "ada")).toEqual([["bo", "cy"]]);
+  });
+
+  it("declining one takes it out of the incoming Requests and the badge, and nothing else", () => {
+    client.setQueryData(profileQueryKey("ada"), profile("ada", { relationship: null, followerCount: 4 }));
+    followRequestDeclined(client, "cy");
+    expect(incoming()).toEqual(["bo"]);
+    expect(client.getQueryData(requestCountQueryKey)).toBe(1);
+    expect(client.getQueryData(profileQueryKey("ada"))).toMatchObject({ followerCount: 4 });
+    expect(client.getQueryData<FollowRequests>(followRequestsQueryKey)?.outgoing).toEqual([pending("di")]);
+  });
+
+  it("never counts fewer than none waiting", () => {
+    client.setQueryData(requestCountQueryKey, 0);
+    followRequestDeclined(client, "cy");
+    expect(client.getQueryData(requestCountQueryKey)).toBe(0);
+  });
+});
+
+describe("followerRemoved", () => {
+  it("takes the follower out of the signed-in User's remembered followers, and the Follow off both Profiles", () => {
+    client.setQueryData(followersQueryKey("ada"), usersPages([[label("bo")], [label("cy")]]));
+    client.setQueryData(profileQueryKey("ada"), profile("ada", { relationship: null, followerCount: 2 }));
+    client.setQueryData(profileQueryKey("cy"), profile("cy", { followingCount: 3 }));
+    followerRemoved(client, { me: "ada", follower: label("cy") });
+    expect(rememberedFollowers(client, "ada")).toEqual([["bo"], []]);
+    expect(client.getQueryData(profileQueryKey("ada"))).toMatchObject({ followerCount: 1 });
+    expect(client.getQueryData(profileQueryKey("cy"))).toMatchObject({ followingCount: 2 });
   });
 });
 
@@ -357,5 +474,14 @@ describe("profileEdited", () => {
     expect(copiesOf(client, "a")[0]?.latestComments[0]?.author).toEqual(adaLabel);
     for (const copy of copiesOf(client, "b")) expect(copy.author).toEqual(byBo);
     expect(client.getQueryData<Comment[]>(commentsQueryKey("b"))?.map(({ author }) => author)).toEqual([adaLabel, byBo]);
+  });
+
+  it("labels them with the new name and avatar in every remembered followers list", () => {
+    client.setQueryData(followersQueryKey("bo"), usersPages([[label("cy"), label("ada")]]));
+    profileEdited(client, edited);
+    expect(client.getQueryData<InfiniteData<PagedFollowers>>(followersQueryKey("bo"))?.pages[0]?.users).toEqual([
+      label("cy"),
+      { username: "ada", displayName: "Ada L.", avatarUrl: "/a.png" },
+    ]);
   });
 });
