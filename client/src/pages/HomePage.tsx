@@ -25,8 +25,9 @@ export function HomePage() {
   // Each Feed's own scroll position while the reader stays on the home page, restored on switching back to it.
   const scroll = useFeedScroll(feed);
 
+  // Each switch is a history entry, but scrolls by the Feed's own memory rather than to the top.
   function showFeed(next: Feed) {
-    setSearchParams(next === "discover" ? {} : { feed: next });
+    setSearchParams(next === "discover" ? {} : { feed: next }, { preventScrollReset: true });
   }
 
   function handlePosted(post: Post) {

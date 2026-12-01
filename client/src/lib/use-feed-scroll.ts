@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { useNavigationType } from "react-router";
 import { feedScrollTarget } from "./feed-scroll";
 import type { Feed } from "./posts";
 
@@ -10,7 +11,7 @@ function pinnedScrollY(column: HTMLElement, tabs: HTMLElement): number {
 /**
  * Each Feed's own window scroll while the reader stays on the home page: on switching to `feed`, remembers where the
  * Feed left behind was scrolled and scrolls to where {@link feedScrollTarget} says. Attach `column` to the element the
- * sticky Feed `tabs` head.
+ * sticky Feed `tabs` head. A Back or Forward that changes the Feed is left to the router's scroll restoration.
  */
 export function useFeedScroll(feed: Feed) {
   const column = useRef<HTMLDivElement>(null);
@@ -21,6 +22,7 @@ export function useFeedScroll(feed: Feed) {
   // The window scroll as of the last scroll event, not read on a switch: by then hiding the Feed left behind may have
   // shortened the page, and the browser clamped the scroll.
   const lastScrollY = useRef(0);
+  const navigationType = useNavigationType();
 
   useEffect(() => {
     const onScroll = () => {
@@ -31,6 +33,8 @@ export function useFeedScroll(feed: Feed) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Runs only when the Feed changes; `navigationType` is deliberately not a dependency, but is read as of the
+  // navigation that changed the Feed.
   useLayoutEffect(() => {
     const leftFeed = scrolledFeed.current;
     if (leftFeed === feed || !column.current || !tabs.current) return;
@@ -40,7 +44,9 @@ export function useFeedScroll(feed: Feed) {
       remembered: remembered.current[feed],
       current: lastScrollY.current,
       pinned: pinnedScrollY(column.current, tabs.current),
+      historyRestores: navigationType === "POP",
     });
+    if (target === null) return;
     window.scrollTo(0, target);
     lastScrollY.current = target;
   }, [feed]);
