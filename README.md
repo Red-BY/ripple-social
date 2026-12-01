@@ -1,6 +1,6 @@
 # Ripple
 
-A Twitter-style social website: Posts, Follow Requests, two Feeds, Likes, and Comments. Built for [The Odin Project's Odin-Book](https://www.theodinproject.com/lessons/node-path-nodejs-odin-book).
+A Twitter-style social website: Posts, Follow Requests, two Feeds, Likes, and Comments.
 
 **Live:** https://ripple-social-a360.onrender.com (Render free tier; the first request after idling takes ~30 s to wake the service).
 

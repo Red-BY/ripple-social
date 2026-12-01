@@ -4,7 +4,6 @@
 | --- | --- |
 | Status | Draft |
 | Product | Ripple, a Twitter-style social website |
-| Spec | [The Odin Project: Odin-Book](https://www.theodinproject.com/lessons/node-path-nodejs-odin-book) |
 | Stack reference | [Red-BY/simple-messaging-app](https://github.com/Red-BY/simple-messaging-app) |
 | Deploy reference | [Red-BY/waldo-game](https://github.com/Red-BY/waldo-game) |
 | Domain language | [`GLOSSARY.md`](../GLOSSARY.md) |
@@ -16,7 +15,7 @@ A portfolio needs a deployed, full-stack project that demonstrates a non-trivial
 
 ## 2. Goals
 
-1. Meet every core requirement of the Odin-Book spec **and** all four extra-credit items (images on Posts, avatar upload, guest sign-in, visual polish).
+1. Ship the full core feature set (Posts, Follow Requests, two Feeds, Likes, Comments) plus images on Posts, avatar upload, guest sign-in, and visual polish.
 2. Be instantly explorable: a visitor clicks "Try as guest" and lands in a busy Discover Feed with a populated account.
 3. Stay inside free tiers (Render, Neon, Cloudinary) indefinitely without manual cleanup.
 4. Reuse the stack of simple-messaging-app and the deployment of waldo-game.
@@ -225,6 +224,5 @@ Deployed on Render, a reviewer can:
 
 ## 11. References
 
-- Spec: https://www.theodinproject.com/lessons/node-path-nodejs-odin-book
 - Stack: https://github.com/Red-BY/simple-messaging-app
 - Deploy: https://github.com/Red-BY/waldo-game
