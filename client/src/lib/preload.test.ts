@@ -1,15 +1,17 @@
 import { type QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { arrivalStaleTime, preloadOpened, preloadPost, preloadProfile } from "./preload";
+import { arrivalStaleTime, preloadFollowRequests, preloadDiscoverFeed, preloadOpened, preloadPost, preloadProfile, preloadUsers } from "./preload";
 import { createQueryClient } from "./query-client";
 import {
   commentsQueryKey,
   feedQueryKey,
+  followRequestsQueryKey,
   postQueryKey,
   profilePostsQueryKey,
   profileQuery,
   profileQueryKey,
   relationshipChanged,
+  usersQueryKey,
 } from "./remembered";
 
 /** A stand-in for the API: every request is recorded, and each waits until the test answers it. */
@@ -118,6 +120,71 @@ describe("preloadPost", () => {
     client.setQueryData(postQueryKey("p1"), card);
     client.setQueryData(commentsQueryKey("p1"), []);
     preloadPost(client, "p1");
+    expect(server.paths()).toEqual([]);
+  });
+});
+
+describe("preloading the page you're on", () => {
+  it("starts nothing for a page on screen, even one showing its failed load with Try again", async () => {
+    const page = new QueryObserver(client, { ...profileQuery("ada"), retry: false });
+    const unsubscribe = page.subscribe(() => {});
+    server.answer("/users/ada", 500, { error: "Down" });
+    await vi.waitFor(() => expect(page.getCurrentResult().status).toBe("error"));
+    preloadProfile(client, "ada");
+    expect(server.paths().filter((path) => path === "/users/ada")).toHaveLength(1);
+    unsubscribe();
+  });
+});
+
+describe("preloadDiscoverFeed", () => {
+  it("loads the first page of the Discover Feed, which / always opens", async () => {
+    preloadDiscoverFeed(client);
+    expect(server.paths()).toEqual(["/feeds/discover"]);
+    server.answer("/feeds/discover", 200, { posts: [card], nextCursor: null });
+    await vi.waitFor(() => expect(client.getQueryData(feedQueryKey("discover"))).toMatchObject({ pages: [{ posts: [card] }] }));
+  });
+
+  it("starts nothing when the Discover Feed is already loading", () => {
+    preloadDiscoverFeed(client);
+    preloadDiscoverFeed(client);
+    expect(server.paths()).toEqual(["/feeds/discover"]);
+  });
+
+  it("starts nothing when the Discover Feed is remembered", () => {
+    client.setQueryData(feedQueryKey("discover"), { pages: [{ posts: [card], nextCursor: null }], pageParams: [undefined] });
+    preloadDiscoverFeed(client);
+    expect(server.paths()).toEqual([]);
+  });
+});
+
+describe("preloadUsers", () => {
+  it("loads the first page of every User, as the Users page opens with an empty search", async () => {
+    preloadUsers(client);
+    expect(server.paths()).toEqual(["/users"]);
+    server.answer("/users", 200, { users: [ada], nextCursor: null });
+    await vi.waitFor(() => expect(client.getQueryData(usersQueryKey(""))).toMatchObject({ pages: [{ users: [ada] }] }));
+  });
+
+  it("starts nothing when every User is remembered", () => {
+    client.setQueryData(usersQueryKey(""), { pages: [{ users: [ada], nextCursor: null }], pageParams: [undefined] });
+    preloadUsers(client);
+    expect(server.paths()).toEqual([]);
+  });
+});
+
+describe("preloadFollowRequests", () => {
+  it("loads the Follow Requests both ways, and not the badge's count", async () => {
+    preloadFollowRequests(client);
+    expect(server.paths()).toEqual(["/follow-requests/incoming", "/follow-requests/outgoing"]);
+    server.answer("/follow-requests/incoming", 200, { requests: [] });
+    server.answer("/follow-requests/outgoing", 200, { requests: [] });
+    await vi.waitFor(() => expect(client.getQueryData(followRequestsQueryKey)).toEqual({ incoming: [], outgoing: [] }));
+    expect(server.paths()).toHaveLength(2);
+  });
+
+  it("starts nothing when the Follow Requests are remembered", () => {
+    client.setQueryData(followRequestsQueryKey, { incoming: [], outgoing: [] });
+    preloadFollowRequests(client);
     expect(server.paths()).toEqual([]);
   });
 });

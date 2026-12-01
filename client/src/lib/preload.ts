@@ -1,9 +1,10 @@
 /**
- * Preloading on intent (ADR-0004): a Profile or Post someone looks likely to open starts loading into the remembered
- * store, so a first visit usually arrives with its content already there.
+ * Preloading on intent (ADR-0004): a page someone looks likely to open (a Profile or Post from a link in page content,
+ * or any page the navigation bar links to) starts loading into the remembered store, so a first visit usually arrives
+ * with its content already there.
  */
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
-import { commentsQuery, listedPost, postQuery, profilePostsQuery, profileQuery } from "./remembered";
+import { commentsQuery, feedQuery, followRequestsQuery, listedPost, postQuery, profilePostsQuery, profileQuery, usersQuery } from "./remembered";
 
 /** How long after a preload finishes opening its page still uses it rather than refreshing it. */
 export const PRELOAD_FRESH = 30_000;
@@ -19,6 +20,21 @@ export function preloadProfile(client: QueryClient, username: string): void {
   preload(client, profilePostsQuery(username).queryKey, () => client.prefetchInfiniteQuery(profilePostsQuery(username)));
 }
 
+/** Start loading the home page's first page of the Discover Feed, which `/` always opens. */
+export function preloadDiscoverFeed(client: QueryClient): void {
+  preload(client, feedQuery("discover").queryKey, () => client.prefetchInfiniteQuery(feedQuery("discover")));
+}
+
+/** Start loading the first page of every User, as the Users page opens with an empty search. */
+export function preloadUsers(client: QueryClient): void {
+  preload(client, usersQuery("").queryKey, () => client.prefetchInfiniteQuery(usersQuery("")));
+}
+
+/** Start loading the signed-in User's Follow Requests, both ways. The badge's count is its own query, left alone. */
+export function preloadFollowRequests(client: QueryClient): void {
+  preload(client, followRequestsQuery().queryKey, () => client.prefetchQuery(followRequestsQuery()));
+}
+
 /**
  * Start loading a Post's Comments, and the Post itself when no card lists it; a Post a card lists shows from the
  * card's copy, and refreshes on arrival.
@@ -32,12 +48,15 @@ export function preloadPost(client: QueryClient, postId: string): void {
 
 /**
  * Start the query at `queryKey` loading with `prefetch`, and mark it preloaded, unless it's remembered (a return
- * refreshes it anyway) or already loading. Prefetching never rejects: a failed preload leaves the query with nothing
+ * refreshes it anyway), already loading, or on screen: a page showing its failed load waits for Try again. Prefetching never rejects: a failed preload leaves the query with nothing
  * loaded (and is only logged), so opening its page runs the normal first load.
  */
 function preload(client: QueryClient, queryKey: QueryKey, prefetch: () => Promise<void>): void {
-  const state = client.getQueryState(queryKey);
-  if (state !== undefined && (state.data !== undefined || state.fetchStatus === "fetching")) return;
+  const existing = findQuery(client, queryKey);
+  if (existing) {
+    const { data, fetchStatus } = existing.state;
+    if (data !== undefined || fetchStatus === "fetching" || existing.getObserversCount() > 0) return;
+  }
   void prefetch();
   const query = findQuery(client, queryKey);
   if (query) unopened.add(query);

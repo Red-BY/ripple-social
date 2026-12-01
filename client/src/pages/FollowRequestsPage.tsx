@@ -9,7 +9,8 @@ import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { acceptFollowRequest, cancelFollowRequest, declineFollowRequest } from "@/lib/follows";
-import { followRequestAccepted, followRequestDeclined, followRequestGone, followRequestsQuery, relationshipChanged } from "@/lib/remembered";
+import { followRequestAccepted, followRequestDeclined, followRequestGone, followRequestsQuery, followRequestsQueryKey, relationshipChanged } from "@/lib/remembered";
+import { useArrivalStaleTime } from "@/lib/use-arrival-stale-time";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
 
 /** How many User-shaped rows stand in for each section's Follow Requests while they load. */
@@ -22,7 +23,9 @@ const REQUESTS_SKELETON_COUNT = 3;
 export function FollowRequestsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const query = useQuery(followRequestsQuery());
+  // A preload from the nav bar is the arrival's own load (ADR-0004).
+  const staleTime = useArrivalStaleTime(followRequestsQueryKey);
+  const query = useQuery({ ...followRequestsQuery(), staleTime });
 
   // Both sections reveal together, under the title and headings already on screen; the skeleton shows only when slow.
   // Remembered Requests are content from the first frame.

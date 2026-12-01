@@ -10,7 +10,7 @@ type PreloadLinkProps = Omit<LinkProps, "to" | "onPointerEnter" | "onPointerLeav
 
 /**
  * A link to a User's Profile inside page content, which starts loading the Profile when someone looks likely to open
- * it (ADR-0004). The navigation bar's links don't preload.
+ * it (ADR-0004).
  */
 export function ProfileLink({ username, ...props }: PreloadLinkProps & { username: string }) {
   const intent = usePreloadOnIntent((client) => preloadProfile(client, username));
@@ -24,7 +24,7 @@ export function PostLink({ postId, ...props }: PreloadLinkProps & { postId: stri
 }
 
 /** A link's handlers that call `preload` on intent to open it (`createIntent`): resting on it, focus, or a touch. */
-function usePreloadOnIntent(preload: (client: QueryClient) => void) {
+export function usePreloadOnIntent(preload: (client: QueryClient) => void) {
   const client = useQueryClient();
   const latest = useRef(() => preload(client));
   useEffect(() => {

@@ -5,8 +5,9 @@ import { Link } from "react-router";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorState, PostListSkeleton, Spinner } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { feedQuery } from "@/lib/remembered";
+import { feedQuery, feedQueryKey } from "@/lib/remembered";
 import type { Feed } from "@/lib/posts";
+import { useArrivalStaleTime } from "@/lib/use-arrival-stale-time";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
 
 /** What an empty Feed says, and where it points instead. */
@@ -41,8 +42,10 @@ function EmptyFeed({ feed }: { feed: Feed }) {
 /** One Feed, newest first, remembered for the session; the next page loads as the reader scrolls to the bottom. */
 export function FeedPosts({ feed }: { feed: Feed }) {
   // Remembered Posts show at once and refresh quietly: on every return (each time this mounts), every loaded page is
-  // fetched again and replaces them, and a refresh that fails keeps them, logged but with no error shown.
-  const query = useInfiniteQuery(feedQuery(feed));
+  // fetched again and replaces them, and a refresh that fails keeps them, logged but with no error shown. A preload
+  // from the nav bar is the arrival's own load (ADR-0004).
+  const staleTime = useArrivalStaleTime(feedQueryKey(feed));
+  const query = useInfiniteQuery({ ...feedQuery(feed), staleTime });
   const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage, refetch } = query;
   const sentinel = useRef<HTMLDivElement>(null);
 

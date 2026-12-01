@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Home, LogOut, UserRound, Users, UserPlus, Waves, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -5,8 +6,10 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { activeNavItem } from "@/components/active-nav-item";
 import { formatBadgeCount } from "@/components/badge-count";
+import { usePreloadOnIntent } from "@/components/PreloadLinks";
 import { useRequestCount } from "@/components/request-count";
 import { Button } from "@/components/ui/button";
+import { preloadFollowRequests, preloadDiscoverFeed, preloadProfile, preloadUsers } from "@/lib/preload";
 import { profilePath } from "@/lib/profiles";
 import { ThemeToggle } from "@/theme/ThemeToggle";
 
@@ -24,21 +27,23 @@ function Navigation() {
   const { user, signOut } = useAuth();
   const badge = formatBadgeCount(useRequestCount());
   const active = activeNavItem(useLocation().pathname, user!.username);
+  const logoIntent = usePreloadOnIntent(preloadDiscoverFeed);
 
   return (
     <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
       <nav aria-label="Main" className="mx-auto flex h-14 w-full max-w-2xl items-center gap-0.5 px-2 sm:gap-1 sm:px-4">
-        <NavLink to="/" end className="mr-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-lg font-semibold">
+        <NavLink to="/" end className="mr-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-lg font-semibold" {...logoIntent}>
           <Waves className="size-5 text-primary" aria-hidden />
           Ripple
         </NavLink>
-        <NavItem to="/" active={active === "home"} icon={Home} label="Home" />
-        <NavItem to="/users" active={active === "users"} icon={Users} label="Users" />
+        <NavItem to="/" active={active === "home"} icon={Home} label="Home" preload={preloadDiscoverFeed} />
+        <NavItem to="/users" active={active === "users"} icon={Users} label="Users" preload={preloadUsers} />
         <NavItem
           to="/requests"
           active={active === "requests"}
           icon={UserPlus}
           label="Requests"
+          preload={preloadFollowRequests}
           badge={
             badge && (
               <span
@@ -50,7 +55,13 @@ function Navigation() {
             )
           }
         />
-        <NavItem to={profilePath(user!.username)} active={active === "profile"} icon={UserRound} label="Profile" />
+        <NavItem
+          to={profilePath(user!.username)}
+          active={active === "profile"}
+          icon={UserRound}
+          label="Profile"
+          preload={(client) => preloadProfile(client, user!.username)}
+        />
         <ThemeToggle className="text-muted-foreground" />
         <Button
           variant="ghost"
@@ -67,18 +78,29 @@ function Navigation() {
   );
 }
 
-type NavItemProps = { to: string; active: boolean; icon: LucideIcon; label: string; badge?: ReactNode };
+type NavItemProps = {
+  to: string;
+  active: boolean;
+  icon: LucideIcon;
+  label: string;
+  /** Starts loading the linked page when someone looks likely to open it (ADR-0004). */
+  preload: (client: QueryClient) => void;
+  badge?: ReactNode;
+};
 
 /**
  * A nav link, highlighted when `active`: just its icon on a phone, icon and label from `sm` up.
  * A `badge` sits at the icon's top-right corner at every width, out of the flow, so it
  * appearing or changing never moves the nav items. From `sm` up it rises above the icon,
  * clear of the label. It stays last in the link so its name reads "Requests 3 pending".
+ * Like a link in page content, it starts loading its page on intent (`preload`).
  */
-function NavItem({ to, active, icon: Icon, label, badge }: NavItemProps) {
+function NavItem({ to, active, icon: Icon, label, preload, badge }: NavItemProps) {
+  const intent = usePreloadOnIntent(preload);
   return (
     <Link
       to={to}
+      {...intent}
       title={label}
       aria-current={active ? "page" : undefined}
       className={cn(

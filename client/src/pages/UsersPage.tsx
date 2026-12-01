@@ -8,7 +8,8 @@ import { EmptyState, ErrorState, UserListSkeleton } from "@/components/states";
 import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { usersQuery } from "@/lib/remembered";
+import { usersQuery, usersQueryKey } from "@/lib/remembered";
+import { useArrivalStaleTime } from "@/lib/use-arrival-stale-time";
 import { useLoadingDisplay } from "@/lib/use-loading-display";
 import type { UserSummary } from "@/lib/users";
 
@@ -30,8 +31,10 @@ export function UsersPage() {
   }, [input]);
 
   // A search that isn't remembered (or Try again on one that failed) keeps the last results that loaded on screen,
-  // dimmed, until its own arrive: only the page's first load shows the skeleton, and only when it's slow.
-  const query = useInfiniteQuery({ ...usersQuery(search), placeholderData: keepPreviousData });
+  // dimmed, until its own arrive: only the page's first load shows the skeleton, and only when it's slow. A preload
+  // from the nav bar is the arrival's own load (ADR-0004).
+  const staleTime = useArrivalStaleTime(usersQueryKey(search));
+  const query = useInfiniteQuery({ ...usersQuery(search), staleTime, placeholderData: keepPreviousData });
   const { data, isPlaceholderData, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage, refetch } = query;
   const display = useLoadingDisplay(query.status === "pending");
 
