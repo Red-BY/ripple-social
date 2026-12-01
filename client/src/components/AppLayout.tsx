@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Home, LogOut, UserRound, Users, UserPlus, Waves, type LucideIcon } from "lucide-react";
+import { Home, LogOut, User, Users, UserPlus, Waves, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
@@ -58,7 +58,7 @@ function Navigation() {
         <NavItem
           to={profilePath(user!.username)}
           active={active === "profile"}
-          icon={UserRound}
+          icon={User}
           label="Profile"
           preload={(client) => preloadProfile(client, user!.username)}
         />
