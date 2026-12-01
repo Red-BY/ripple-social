@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Home, LogOut, User, Users, UserPlus, Waves, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Home, Inbox, LogOut, User, Users, Waves, type LucideIcon } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { activeNavItem } from "@/components/active-nav-item";
@@ -41,19 +40,10 @@ function Navigation() {
         <NavItem
           to="/requests"
           active={active === "requests"}
-          icon={UserPlus}
+          icon={Inbox}
           label="Requests"
           preload={preloadFollowRequests}
-          badge={
-            badge && (
-              <span
-                className="block min-w-4 rounded-full bg-primary px-1 text-center text-[0.65rem] leading-4 font-medium text-primary-foreground ring-2 ring-background"
-              >
-                {badge}
-                <span className="sr-only"> pending</span>
-              </span>
-            )
-          }
+          badge={badge}
         />
         <NavItem
           to={profilePath(user!.username)}
@@ -85,14 +75,18 @@ type NavItemProps = {
   label: string;
   /** Starts loading the linked page when someone looks likely to open it (ADR-0004). */
   preload: (client: QueryClient) => void;
-  badge?: ReactNode;
+  /** A pending count: shows a dot on the icon, and is read out after the label. */
+  badge?: string | null;
 };
 
 /**
  * A nav link, highlighted when `active`: just its icon on a phone, icon and label from `sm` up.
- * A `badge` sits at the icon's top-right corner at every width, out of the flow, so it
- * appearing or changing never moves the nav items. From `sm` up it rises above the icon,
- * clear of the label. It stays last in the link so its name reads "Requests 3 pending".
+ * A `badge` shows as a small dot just up and out from the icon's top-right corner at every
+ * width, out of the flow, so it appearing never moves the nav items. Its position (--dot-x,
+ * --dot-y, in the icon's own pixels) is fitted to Inbox, on Requests, the only item with one.
+ * The icon is masked with a 1px gap around the dot rather than the dot wearing a ring, so
+ * whatever is behind (the see-through bar, the hover background) shows in the gap. The count
+ * itself is only read out, last in the link, so its name reads "Requests 3 pending".
  * Like a link in page content, it starts loading its page on intent (`preload`).
  */
 function NavItem({ to, active, icon: Icon, label, preload, badge }: NavItemProps) {
@@ -108,11 +102,24 @@ function NavItem({ to, active, icon: Icon, label, preload, badge }: NavItemProps
         active ? "font-semibold text-foreground" : "text-muted-foreground",
       )}
     >
-      <Icon className="size-5 sm:size-4" aria-hidden />
+      <span className={cn("relative inline-flex", badge && "[--dot-x:16px] [--dot-y:3px] sm:[--dot-x:13px] sm:[--dot-y:2px]")}>
+        <Icon
+          className={cn(
+            "size-5 sm:size-4",
+            badge &&
+              "[mask-image:radial-gradient(circle_at_var(--dot-x)_var(--dot-y),transparent_4px,black_4.5px)]",
+          )}
+          aria-hidden
+        />
+        {badge && (
+          <span
+            aria-hidden
+            className="absolute top-[calc(var(--dot-y)_-_3px)] left-[calc(var(--dot-x)_-_3px)] size-1.5 rounded-full bg-primary"
+          />
+        )}
+      </span>
       <span className="sr-only sm:not-sr-only">{label}</span>
-      {badge && (
-        <span className="absolute -top-0.5 -right-0.5 sm:-top-1.5 sm:right-auto sm:left-4.5">{badge}</span>
-      )}
+      {badge && <span className="sr-only"> {badge} pending</span>}
     </Link>
   );
 }
